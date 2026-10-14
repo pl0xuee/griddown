@@ -6,6 +6,7 @@ import { fmtAge, DAY } from "./readiness";
 import { keepAwake } from "./wakelock";
 import { esc as escapeHtml } from "./esc";
 import { confirmAction, promptAction } from "./dialog";
+import { clearMvumCache } from "./mvum";
 
 export interface StateEntry {
   abbr: string;
@@ -285,7 +286,13 @@ function rowHtml(s: StateEntry): string {
     action = `<button class="state-action" data-dl="${s.abbr}">Download</button>`;
   }
 
-  const extras = isInstalled && !isDownloading
+  // Update and Delete wait for every download on this state, not just the
+  // basemap. Deleting under a running terrain download let its workers
+  // recreate the directory, finish, and stamp an orphaned gigabyte complete;
+  // the backend refuses that now too, but a button that can only fail is
+  // worse than no button.
+  const extrasBusy = isDownloading || isDemDownloading || mvumDownloading.has(s.abbr);
+  const extras = isInstalled && !extrasBusy
     ? `<button class="state-refresh" data-refresh="${s.abbr}" title="Update this pack (re-download)">↻</button>` +
       `<button class="state-refresh" data-share="${s.abbr}" title="Export to Downloads (share via USB/SD)">⇪</button>` +
       `<button class="state-delete" data-del="${s.abbr}" title="Delete">✕</button>`
@@ -376,7 +383,19 @@ async function downloadDem(s: StateEntry) {
     demDownloading.delete(s.abbr);
     await refreshInstalled();
     updateRow(s.abbr);
-    toast(`${s.name} terrain ready — hillshade, contours and elevation now work offline.`, "success");
+    // The download succeeds with a few stragglers missing, but only a run with
+    // none missing marks the terrain complete — so say which this was, rather
+    // than "ready" over a pyramid with holes in it. The row is already offering
+    // Finish terrain, which fetches only what is still missing.
+    if (packInfo.get(s.abbr)?.dem_complete === true) {
+      toast(`${s.name} terrain ready — hillshade, contours and elevation now work offline.`, "success");
+    } else {
+      toast(
+        `${s.name} terrain is nearly all in, but some tiles didn't download. Tap "Finish terrain" to fetch the rest.`,
+        "info",
+        7000
+      );
+    }
     // If it's on screen, reload so terrain appears right away — without closing
     // the list, since forest roads may still be wanted from the same row.
     if (activeAbbr === s.abbr) void activate(s.abbr, false, false);
@@ -401,6 +420,7 @@ async function downloadMvum(s: StateEntry) {
       bbox: s.bbox.join(","),
     });
     mvumDownloading.delete(s.abbr);
+    clearMvumCache();
     await refreshInstalled();
     updateRow(s.abbr);
     toast(
@@ -600,6 +620,7 @@ async function remove(abbr: string) {
     // to remove.
     if (!(await confirmAction(`Delete the downloaded map for ${s?.name ?? abbr}?`))) return;
     await invoke("delete_state", { abbr });
+    clearMvumCache();
     if (activeAbbr === abbr) {
       activeAbbr = "";
       localStorage.removeItem("griddown_active_state");

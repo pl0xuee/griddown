@@ -59,8 +59,18 @@ export function formatNodeId(num: number): string {
  */
 export type Freshness = "live" | "recent" | "stale" | "old";
 
+/**
+ * How far ahead of our clock a fix may claim to be before its time means
+ * nothing. Radio clocks drift and a little skew is normal — but a sender whose
+ * clock is hours or days ahead (no RTC, wrong zone, or a forged packet: mesh
+ * traffic is untrusted) produced a negative age, which passed `age < 300` and
+ * showed as "live" for as long as that clock stayed ahead.
+ */
+export const MAX_FUTURE_SKEW_S = 600;
+
 export function freshness(posTime: number | undefined, nowSec: number): Freshness {
   if (!posTime) return "old";
+  if (posTime - nowSec > MAX_FUTURE_SKEW_S) return "old";
   const age = nowSec - posTime;
   if (age < 300) return "live";
   if (age < 1800) return "recent";
@@ -71,6 +81,7 @@ export function freshness(posTime: number | undefined, nowSec: number): Freshnes
 /** "just now", "4 min ago", "2 h 10 min ago", "3 days ago". */
 export function formatAge(posTime: number | undefined, nowSec: number): string {
   if (!posTime) return "never";
+  if (posTime - nowSec > MAX_FUTURE_SKEW_S) return "at an unknown time";
   const age = Math.max(0, nowSec - posTime);
   if (age < 45) return "just now";
   // Floor, not round, at every level. Rounding 3,570 s up to "60 min" skipped

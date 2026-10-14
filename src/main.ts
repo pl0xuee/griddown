@@ -1,6 +1,15 @@
-import maplibregl from "maplibre-gl";
+/// <reference types="vite/client" />
+import * as maplibregl from "maplibre-gl";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import "maplibre-gl/dist/maplibre-gl.css";
+// MapLibre 6 runs its tile parsing in a module worker and finds that worker's
+// file next to its own module at runtime. Bundled, its module is part of ours
+// and the file is not beside it, so the map would never load a tile. `?worker&url`
+// has Vite build the worker as its own chunk — transpiled to the same target as
+// the app (vite.config.ts), which matters: the worker uses class static blocks
+// that iOS 15's WebKit cannot parse untranspiled — and hands back its URL.
+import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+maplibregl.setWorkerUrl(mapWorkerUrl);
 
 // UI typefaces, bundled rather than linked. The app's CSP is `font-src 'self'
 // data:`, so a webfont CDN could not load even with a signal; and the point of
@@ -27,10 +36,10 @@ import { likelyFish, FISHABLE_KINDS } from "./fish";
 import { likelyForage, plantHazard } from "./forage";
 import { landInfo, type LandInfo } from "./publicland";
 import { seasonReport } from "./season";
-import { scoreCamp, type CampInputs } from "./campsite";
+import { scoreCamp, distanceToGeometryM, type CampInputs } from "./campsite";
 import { nearbyLakes, lakeNameNear, clearLakesCache, type Lake } from "./lakes";
 import { esc } from "./esc";
-import { initSky } from "./sky";
+import { initSky, refreshSkyIcon } from "./sky";
 import { initWaypoints } from "./waypoints";
 import { initMeasure } from "./measure";
 import { dropGotoPin } from "./goto";
@@ -50,13 +59,14 @@ import { initReadiness } from "./readiness";
 import { initPrint } from "./print";
 import { fmtMgrs } from "./paper";
 import { initCompass, headingFrom, shortestTurn } from "./compass";
-import { declination, magneticToTrue, formatDeclination } from "./geomag";
+import { declination, magneticToTrue, formatDeclination, modelValidFor } from "./geomag";
 import { getFix, getFixFast, type GeoFix } from "./geoloc";
 import { haversine } from "./geo";
 import { initViewshed } from "./viewshed";
 import { keepMapSized } from "./mapsize";
 import { forward as mgrsForward } from "mgrs";
 import { toast } from "./toast";
+import { ICON_BATTERY, ICON_MOON, ICON_NIGHTVIS_OFF, ICON_NIGHTVIS_ON, ICON_SUN } from "./icons";
 
 // A silent failure must never look like a blank map: surface any uncaught
 // error on the HUD status line, where it can actually be reported.
@@ -86,6 +96,14 @@ window.addEventListener("unhandledrejection", (e) =>
 );
 
 // --- Register the pmtiles:// protocol so MapLibre can read a local .pmtiles file ---
+//
+// Leave `metadata` off. With `new Protocol({ metadata: true })` the archive's
+// own `attribution` string goes into the TileJSON, and MapLibre renders it as
+// HTML through DOM.sanitize. That sanitizer had a bypass (GHSA-jrc7-96c5-q579,
+// fixed in MapLibre 6.4.1, which this app now runs), and "Import a pack from a
+// file" accepts any .pmtiles, so that string is attacker-controlled. Fixed is
+// not the same as never again: without metadata, the only attribution MapLibre
+// sees is the constants in buildStyle(), and a sanitizer bug cannot matter.
 const protocol = new Protocol();
 maplibregl.addProtocol("pmtiles", protocol.tile);
 
@@ -122,7 +140,10 @@ async function loadRegion(): Promise<Region & { configured: boolean }> {
     // open on an empty screen with a notice over it, which reads as broken. This
     // is a real map, just a coarse one: enough to see the country, orient
     // yourself and find the state you want to download.
-    name: "GridDown",
+    // Named for what it is. This is the line under the GRIDDOWN title in the
+    // menu, so "GridDown" here put the brand twice in a row and told you
+    // nothing; it is also the default title of a printed sheet.
+    name: "US overview",
     pmtiles: "starter.pmtiles",
     center: [-98.58, 39.83],
     zoom: 4,
@@ -977,7 +998,16 @@ async function start() {
   function noteFix(f: GeoFix) {
     lastFix = { lng: f.lng, lat: f.lat };
     shownFix = f;
-    drawUserLoc(f);
+    // Drawing can throw — MapLibre refuses addSource while a non-diffed
+    // setStyle is still loading — and every caller has better things to do with
+    // a good fix than abandon it over the dot. Locate turned a valid fix into
+    // "Couldn't get a location fix", and Get there's recompute stuck on
+    // "Recomputing…". The style.load redraw puts the dot back from shownFix.
+    try {
+      drawUserLoc(f);
+    } catch (e) {
+      console.error("location dot draw failed", e);
+    }
   }
 
   /** How far the dot may sit from the crosshair before a tap on a lit locate
@@ -1069,8 +1099,11 @@ async function start() {
     // locate that got us to this state, so it's fresh — no extra GPS.
     const at = lastFix ?? { lng: map.getCenter().lng, lat: map.getCenter().lat };
     if (lastFix) map.easeTo({ center: [lastFix.lng, lastFix.lat], duration: 400 });
+    // The same refusal compass.ts makes: past its validity the model drifts,
+    // and a stale correction looks exactly like a good one. Heading up then
+    // turns the map to magnetic north, uncorrected, rather than to a guess.
     try {
-      headingDec = declination(at.lat, at.lng);
+      headingDec = modelValidFor() ? declination(at.lat, at.lng) : 0;
     } catch {
       headingDec = 0;
     }
@@ -1744,23 +1777,6 @@ async function start() {
   });
 
   // ---- Camp check: score the ground under the crosshair ----
-  function haversineM(aLat: number, aLng: number, bLat: number, bLng: number): number {
-    const R = 6371000;
-    const dLat = ((bLat - aLat) * Math.PI) / 180;
-    const dLng = ((bLng - aLng) * Math.PI) / 180;
-    const la1 = (aLat * Math.PI) / 180, la2 = (bLat * Math.PI) / 180;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(h));
-  }
-  function eachCoord(geom: any, cb: (c: [number, number]) => void) {
-    if (!geom) return;
-    if (geom.type === "Point") { cb(geom.coordinates); return; }
-    const walk = (arr: any) => {
-      if (typeof arr[0] === "number") cb(arr as [number, number]);
-      else for (const x of arr) walk(x);
-    };
-    walk(geom.coordinates);
-  }
   async function groundSlopeDeg(lng: number, lat: number): Promise<number | null> {
     if (!terrainAvailable) return null;
     const d = 0.0005; // ~55 m each way
@@ -1799,6 +1815,7 @@ async function start() {
       if (k === "wetland") wet = true;
     }
     let waterMeters: number | null = null;
+    let searchedMeters: number | undefined;
     try {
       // Size the query box to ~3 km of ground (not a fixed pixel count), so the
       // metric thresholds in scoreCamp mean the same thing at every zoom.
@@ -1814,14 +1831,25 @@ async function start() {
       const near = map.queryRenderedFeatures(
         [[centerPt.x - pad, centerPt.y - pad], [centerPt.x + pad, centerPt.y + pad]]
       );
+      // What was really searched in every direction: the box, cut down to the
+      // part of it that is on screen (nothing off screen is rendered, so nothing
+      // there can be queried), as ground metres. Zoomed in on a phone that is a
+      // few hundred metres, and the verdict has to say so rather than claim 2 mi.
+      const pxPer3km = Math.abs(off.y - centerPt.y);
+      const reachPx = Math.min(
+        pad,
+        centerPt.x,
+        centerPt.y,
+        cv.clientWidth - centerPt.x,
+        cv.clientHeight - centerPt.y
+      );
+      if (pxPer3km > 0) searchedMeters = (reachPx / pxPer3km) * 3000;
       let min = Infinity;
       for (const f of near) {
         if ((f as any).sourceLayer !== "water") continue;
         if (!FISHABLE_KINDS.includes(String(f.properties?.kind || ""))) continue;
-        eachCoord(f.geometry, ([lng, lat]) => {
-          const dd = haversineM(c.lat, c.lng, lat, lng);
-          if (dd < min) min = dd;
-        });
+        const dd = distanceToGeometryM(f.geometry, c.lng, c.lat);
+        if (dd < min) min = dd;
       }
       if (isFinite(min)) waterMeters = min;
     } catch { /* leave null */ }
@@ -1829,7 +1857,7 @@ async function start() {
     // Superseded by a tap or another card while the slope resolved — drop it.
     if (gen !== cardGen) return;
     hideCards(campBox);
-    const res = scoreCamp({ slopeDeg, waterMeters, treeCover: tree, land, wetland: wet });
+    const res = scoreCamp({ slopeDeg, waterMeters, treeCover: tree, land, wetland: wet, searchedMeters });
     const reasons = res.reasons.map((r) => `<li>${esc(r)}</li>`).join("");
     campBox.innerHTML = `
       <div class="card-head">
@@ -2049,11 +2077,20 @@ async function start() {
    *
    * Set through the `transform` *attribute* with an explicit rotation origin
    * rather than the CSS `transform` property: CSS transforms on SVG children
-   * need `transform-box`/`transform-origin` support that iOS 14 WebKit does
-   * not reliably have, and the attribute form has worked since SVG 1.1.
+   * need `transform-box`/`transform-origin` support that iOS 14 WebKit did not
+   * reliably have. The floor is 15.4 now, but the attribute form has worked
+   * since SVG 1.1 and still does, so there is nothing to gain by switching.
    */
   function renderDeclination(lat: number, lng: number) {
     if (!decGroup && !decLabel) return;
+    // Expired model: say so rather than draw an extrapolated angle with the
+    // same confidence as a good one. The compass panel already refuses it, and
+    // the collar disagreeing with the compass is the worse of the two outcomes.
+    if (!modelValidFor()) {
+      decGroup?.setAttribute("transform", "rotate(0 22 27)");
+      if (decLabel) decLabel.textContent = "MN model expired";
+      return;
+    }
     let dec: number;
     try {
       dec = declination(lat, lng);
@@ -2170,7 +2207,12 @@ async function start() {
   setMvumListener(() => mvumCtl?.packChanged());
   initMesh({
     map: () => map,
+    // Your fix when there is one. Distances and bearings to teammates were
+    // measured from the map centre regardless, so panning to look at terrain
+    // turned "Scout 2.4 mi NE" into a reading from wherever the map sat, with
+    // nothing on screen saying so. The centre is only the fallback with no fix.
     here: () => {
+      if (lastFix) return [lastFix.lng, lastFix.lat];
       const c = map.getCenter();
       return [c.lng, c.lat];
     },
@@ -2273,8 +2315,10 @@ function applyThemeUi() {
   // Icon-only now: the glyph shows what tapping switches TO, and the title
   // carries the words for anyone who needs them.
   if (themeBtn) {
-    (themeBtn.querySelector(".hud-icon-glyph") ?? themeBtn).textContent =
-      currentTheme === "dark" ? "☀" : "☾";
+    // Drawn, not typed: ☀ has no text form in any font Linux ships, so it came
+    // out as a full-colour emoji — the one coloured icon in a monochrome row.
+    const glyph = themeBtn.querySelector(".hud-icon-glyph");
+    if (glyph) glyph.innerHTML = currentTheme === "dark" ? ICON_SUN : ICON_MOON;
     themeBtn.title = currentTheme === "dark" ? "Switch to day colours" : "Switch to night colours";
   }
   // Overlay chips show enabled with the green `.on` fill and disabled dimmed via
@@ -2310,6 +2354,8 @@ function applyThemeUi() {
     // `.on` as well as `.off`, like every sibling toggle: without it an enabled
     // Battery saver rendered in the neutral state, indistinguishable from off.
     setToggle(batBtn, batteryOn);
+    const glyph = batBtn.querySelector(".hud-icon-glyph");
+    if (glyph && !glyph.firstChild) glyph.innerHTML = ICON_BATTERY;
   }
   document.body.classList.toggle("battery", batteryOn);
   // Legend rows for the overlay only make sense while it's on.
@@ -2373,8 +2419,9 @@ const SHEET_STATES: SheetState[] = ["sheet-peek", "sheet-full"];
  *
  * The scale bars and coordinate readout are lifted to clear the sheet, and have
  * to drop back when it is hidden. They aren't inside the HUD, so CSS can only
- * reach them from an ancestor — `:has()` would do it but needs Safari 15.4, and
- * this app still targets iOS 14.
+ * reach them from an ancestor. `:has()` would do it, and since the floor moved to
+ * iOS 15.4 it is available — but a body class costs nothing to match and has
+ * never failed, so it stays.
  */
 function syncMenuHidden(hud: HTMLElement | null) {
   const collapsed = !!hud?.classList.contains("collapsed");
@@ -2529,7 +2576,15 @@ function setupSheet(hud: HTMLElement) {
   // underneath the sheet, the exact overlap the sheet exists to avoid.
   const phoneQuery = window.matchMedia(PHONE);
   const dropDesktopState = () => {
-    if (!phoneQuery.matches) return;
+    if (!phoneQuery.matches) {
+      // Leaving the phone layout: the parked sheet's inert and aria-hidden
+      // have to go with it. Nothing else clears them, so a phone started in
+      // portrait (peek, inert) and turned to landscape showed the desktop side
+      // menu with every control in it — ☰ included — ignoring taps, and the
+      // command bar that could have reopened it is hidden above 700px.
+      if (hud.classList.contains("sheet-peek")) setSheet(hud, "sheet-full");
+      return;
+    }
     hud.classList.remove("collapsed");
     document.body.classList.remove("menu-hidden");
     // Entering the phone layout means the menu becomes a drawer behind More, so
@@ -2539,7 +2594,8 @@ function setupSheet(hud: HTMLElement) {
   };
   dropDesktopState();
   // addEventListener on MediaQueryList is Safari 14+; addListener is the
-  // deprecated fallback for anything older, which this app still targets.
+  // deprecated form for anything older. Nothing older is supported any more
+  // (the floor is iOS 15.4), but the fallback costs nothing.
   if (typeof phoneQuery.addEventListener === "function") {
     phoneQuery.addEventListener("change", dropDesktopState);
   } else if (typeof (phoneQuery as any).addListener === "function") {
@@ -2716,6 +2772,17 @@ function setupSheet(hud: HTMLElement) {
 
 // --- Welcome screen (first run) + Map library panel open/close ---
 function initChrome() {
+  // The screen-mode icons, painted here rather than left to start(): index.html
+  // ships their boxes empty (icons.ts says why they are drawn), and applyThemeUi
+  // runs late in an async start() — if that throws first, the row would stay
+  // blank. applyThemeUi corrects the theme icon once the saved theme is known.
+  const paint = (id: string, icon: string) => {
+    const glyph = document.querySelector(`#${id} .hud-icon-glyph`);
+    if (glyph && !glyph.firstChild) glyph.innerHTML = icon;
+  };
+  paint("theme-toggle", currentTheme === "dark" ? ICON_SUN : ICON_MOON);
+  paint("battery-toggle", ICON_BATTERY);
+  refreshSkyIcon();
   // Menu collapse toggle (☰) — hides everything but the bar; choice persists.
   const hud = document.getElementById("hud");
   if (hud && localStorage.getItem("griddown_menu_collapsed") === "1") {
@@ -2774,7 +2841,8 @@ function initChrome() {
     document.body.classList.toggle("nightvis", on);
     setToggle(nvBtn, on);
     if (nvBtn) {
-      (nvBtn.querySelector(".hud-icon-glyph") ?? nvBtn).textContent = on ? "◉" : "◑";
+      const glyph = nvBtn.querySelector(".hud-icon-glyph");
+      if (glyph) glyph.innerHTML = on ? ICON_NIGHTVIS_ON : ICON_NIGHTVIS_OFF;
       nvBtn.title = on ? "Night vision: on" : "Night vision (red)";
     }
   }

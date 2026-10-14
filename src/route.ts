@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 import { PbfReader } from "pbf";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -14,7 +14,7 @@ import { ensurePlaceIndex, rankMatches, rankPins, placeLabel, type Place } from 
 import { getFixFast, type GeoFix } from "./geoloc";
 import { esc as escapeHtml } from "./esc";
 import { toast } from "./toast";
-import { loadMvumFor, mvumClass, formatDates } from "./mvum";
+import { loadMvumFor, mvumClass, routeOpenDates } from "./mvum";
 import { buildMvumIndex, summariseRoute } from "./mvumindex";
 import { OVERPRINT, OVERPRINT_CASING } from "./overprint";
 import { haversine } from "./geo";
@@ -279,12 +279,8 @@ async function renderMvumCheck(coords: [number, number][], abbr: string) {
 
   const index = buildMvumIndex(data);
   if (!index.size) return;
-  const sum = summariseRoute(coords, index, mvumClass, (p) =>
-    // Whichever class is designated tells us the season it's open.
-    formatDates(
-      p.passengervehicle_datesopen ?? p.highclearancevehicle_datesopen ?? p.atv_datesopen
-    )
-  );
+  // Whichever class is designated tells us the season it's open.
+  const sum = summariseRoute(coords, index, mvumClass, routeOpenDates);
   if (sum.matchedM < 100) return; // nothing meaningful on Forest Service road
 
   const share = sum.matchedM / (sum.matchedM + sum.unmatchedM);
@@ -553,6 +549,10 @@ export function initRoute(deps: {
   function draw(coords: [number, number][], simplified = false) {
     const map = deps.map();
     clearRoute();
+    // A one-point route — you are already at the nearest point the road
+    // network reaches — has no line to draw. fit() still centres on it, and the
+    // panel says how far the walk is at either end.
+    if (coords.length < 2) return;
     map.addSource(SRC, {
       type: "geojson",
       data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } },
@@ -657,10 +657,11 @@ export function initRoute(deps: {
    *  the picker when ready. */
   async function loadPlaces() {
     const url = deps.sourceUrl();
-    if (places && placesUrl === url) {
-      pickerUpdate?.();
-      return;
-    }
+    // Always asked of search.ts, never answered from the copy held here.
+    // ensurePlaceIndex returns its cached list at once when it is current, and
+    // it is the one that knows when it isn't: a pack *refresh* keeps the same
+    // url but resets the shared index, and checking the url here alone kept the
+    // picker searching the pre-refresh names for the rest of the session.
     try {
       const built = await ensurePlaceIndex(url);
       places = built;
@@ -766,7 +767,8 @@ export function initRoute(deps: {
       curPlaces = idx ? rankMatches(idx, q, 20, { lng: here.lng, lat: here.lat }) : [];
       if (!curPins.length && !curPlaces.length) {
         resultsEl.innerHTML = "";
-        hintEl.textContent = idx ? `Nothing here matches "${escapeHtml(q)}".` : "Reading place names…";
+        // textContent, so no escaping: escapeHtml here showed "Tom&#39;s".
+        hintEl.textContent = idx ? `Nothing here matches "${q}".` : "Reading place names…";
         return;
       }
       hintEl.textContent = idx ? "" : "Still reading place names — more may appear.";
@@ -911,26 +913,49 @@ export function initRoute(deps: {
     syncRecalc();
   }
 
+  // Bumped by anything that makes an in-flight computation's answer the wrong
+  // one: a newer request for a route, or Clear. go() reads its endpoints once,
+  // before the await, and only publishes if nothing has moved on since.
+  //
+  // Without it, Get there on a card for B while a route to A was still working
+  // drew the line to A and labelled and saved it as "to B" (`to` had moved
+  // underneath it), and B itself was never routed because go() returned at
+  // `busy`. And Clear during a recompute was undone a few seconds later when
+  // the old computation landed.
+  let routeGen = 0;
+  // A request that arrived while busy. Run once the current one settles,
+  // rather than dropped: the endpoints it was asked for are the current ones.
+  let rerun = false;
+
   async function go() {
-    if (busy) return;
+    if (busy) {
+      routeGen++;
+      rerun = true;
+      return;
+    }
     if (!from || !to) {
       renderIdle("Set both a start and a destination first.");
       return;
     }
+    const f = from;
+    const t = to;
+    const myGen = ++routeGen;
+    const current = () => myGen === routeGen;
     busy = true;
     syncRecalc();
     if (body) body.innerHTML = `<div class="rt-msg">Reading roads from the pack&hellip;</div>`;
     try {
-      const best = await computeLeg(from, to, deps.sourceUrl(), (msg) => {
-        if (body) body.innerHTML = `<div class="rt-msg">${escapeHtml(msg)}</div>`;
+      const best = await computeLeg(f, t, deps.sourceUrl(), (msg) => {
+        if (body && current()) body.innerHTML = `<div class="rt-msg">${escapeHtml(msg)}</div>`;
       });
+      if (!current()) return;
       const next: Shown = {
         r: best.r,
         z: best.z,
         missing: best.missing,
         approx: best.approx,
-        from,
-        to,
+        from: f,
+        to: t,
         at: Date.now(),
       };
       draw(best.r.coords, best.z < 14);
@@ -943,10 +968,16 @@ export function initRoute(deps: {
       save(next);
       renderResult(next);
     } catch (err) {
-      fail(`Couldn't build the route: ${err instanceof Error ? err.message : String(err)}`);
+      if (current()) {
+        fail(`Couldn't build the route: ${err instanceof Error ? err.message : String(err)}`);
+      }
     } finally {
       busy = false;
       syncRecalc();
+      if (rerun) {
+        rerun = false;
+        if (from && to) void go();
+      }
     }
   }
 
@@ -998,7 +1029,11 @@ export function initRoute(deps: {
       // alone. Re-routing under someone mid-decision is what the manual
       // Recalculate button is for.
       if (ctl.signal.aborted) return;
-      deps.onFix?.(better);
+      try {
+        deps.onFix?.(better);
+      } catch (e) {
+        console.error("location dot update failed", e);
+      }
     },
       ctl.signal,
       // NOT the five-minute cache getFixFast defaults to. This asked "where am I
@@ -1020,7 +1055,16 @@ export function initRoute(deps: {
         // Move the dot with the start point. They are the same claim about where
         // you are, and a recompute that leaves the dot at the previous fix draws
         // a route setting off from a spot the map still marks as you.
-        deps.onFix?.(f);
+        //
+        // Guarded: the dot is a nicety and the route is the point. onFix adds a
+        // map source, which MapLibre refuses mid-style-load, and a throw here is
+        // not caught by the rejection handler beside it — `then()` never ran,
+        // recalcPending stayed set, and the on-map button sat on "Recomputing…".
+        try {
+          deps.onFix?.(f);
+        } catch (e) {
+          console.error("location dot update failed", e);
+        }
         recalcPending = false; // `busy` takes over from here
         then();
       },
@@ -1077,6 +1121,8 @@ export function initRoute(deps: {
   function clearAll() {
     from = to = null;
     shown = null;
+    routeGen++; // a computation still running must not put the line back
+    rerun = false;
     syncRecalc();
     try {
       localStorage.removeItem(SAVE_KEY);

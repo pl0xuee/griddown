@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { toast } from "./toast";
 import { assessGaps, fillGaps } from "./profile";
 import { sampleElevationM } from "./dem";
@@ -135,7 +135,14 @@ export function initMeasure(map: maplibregl.Map) {
     stats.innerHTML = html;
   }
 
+  // Bumped by anything that makes a profile in flight describe the wrong path:
+  // a point added or undone, the profile closed, measuring ended. Without it a
+  // slow first request could finish last — Profile, Undo, Profile — and leave
+  // the old path's profile and line-of-sight verdict on screen.
+  let profileGen = 0;
+
   function update() {
+    profileGen++;
     if (measuring) ensureLayers();
     render();
     // Any change to the points makes a shown profile stale — collapse it.
@@ -225,19 +232,25 @@ export function initMeasure(map: maplibregl.Map) {
       return;
     }
     if (!profileView.classList.contains("hidden")) {
+      profileGen++;
       profileView.classList.add("hidden");
       profileView.innerHTML = "";
       return;
     }
+    const myGen = ++profileGen;
     profileView.classList.remove("hidden");
     profileView.innerHTML = `<div class="ms-hint">Reading elevation…</div>`;
 
+    // Everything below reads the path as it was when asked, never `pts` after
+    // the await — the samples and the two-point line-of-sight test must agree.
+    const path = pts.slice();
     const cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + haversine(pts[i - 1], pts[i]));
+    for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + haversine(path[i - 1], path[i]));
     const total = cum[cum.length - 1];
     const N = Math.min(256, Math.max(2, Math.round(total / 20)));
-    const samples = sampleAlong(pts, N);
+    const samples = sampleAlong(path, N);
     const rawM = await Promise.all(samples.map((s) => sampleElevationM(s.lng, s.lat)));
+    if (myGen !== profileGen) return;
     const known = rawM.filter((m) => m != null).length;
     if (known < 2) {
       profileView.innerHTML = `<div class="ms-hint">No elevation data for this area. Terrain is only bundled for the default region.</div>`;
@@ -275,7 +288,7 @@ export function initMeasure(map: maplibregl.Map) {
     // Line of sight only makes sense for a straight two-point shot.
     let sightFt: number[] | undefined;
     let losRow = "";
-    if (pts.length === 2) {
+    if (path.length === 2) {
       const eyeFt = EYE_M * 3.28084;
       const tgtFt = TGT_M * 3.28084;
       const startFt = elevFt[0] + eyeFt;
@@ -340,6 +353,7 @@ export function initMeasure(map: maplibregl.Map) {
   }
 
   function exit() {
+    profileGen++;
     measuring = false;
     pts = [];
     map.off("click", onClick);

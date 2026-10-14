@@ -1,4 +1,5 @@
 import * as SunCalc from "suncalc";
+import { moonPhaseIcon } from "./icons";
 
 // Sun & moon times for the map center, computed offline (no data needed).
 
@@ -125,42 +126,19 @@ export function initSky(getCenter: () => { lat: number; lng: number }) {
   });
 }
 
-/**
- * A glyph for tonight's moon, for the HUD icon.
- *
- * The icon may as well carry information: how much moon there will be decides
- * whether you can move after dark without a light, which is the main reason to
- * open this panel at all.
- */
-export function moonGlyph(phase: number): string {
-  const p = ((phase % 1) + 1) % 1;
-  // Filled fraction, not a picture of the moon. These used to be the U+1F31x
-  // moon emoji, which carry Emoji_Presentation=Yes — so on iOS they rendered as
-  // full-colour Apple Color Emoji in the HUD icon row, ignoring the button's
-  // colour, refusing to dim with `.off` and staying bright yellow under night
-  // vision. index.html says it in as many words: icons are typographic glyphs,
-  // never emoji. The quarter-filled circles say the same thing — how much moon
-  // there will be — in the app's own ink. Waxing and waning are named in the
-  // panel and in the button's title; the glyph carries the amount.
-  if (p < 0.03 || p > 0.97) return "\u25CB"; // new — empty
-  if (p < 0.22) return "\u25D4"; // waxing crescent — a quarter lit
-  if (p < 0.28) return "\u25D0"; // first quarter — half
-  if (p < 0.47) return "\u25D5"; // waxing gibbous — three quarters
-  if (p < 0.53) return "\u25CF"; // full
-  if (p < 0.72) return "\u25D5"; // waning gibbous
-  if (p < 0.78) return "\u25D0"; // last quarter
-  return "\u25D4"; // waning crescent
-}
-
 /** Put tonight's phase on the HUD icon. */
 export function refreshSkyIcon() {
   const el = document.getElementById("sky-open");
   if (!el) return;
   try {
     const phase = SunCalc.getMoonIllumination(new Date()).phase;
-    (el.querySelector(".hud-icon-glyph") ?? el).textContent = moonGlyph(phase);
+    // The icon may as well carry information: how much moon there will be, and
+    // on which side, decides whether you can move after dark without a light —
+    // the main reason to open this panel at all. Drawn, not typed; see icons.ts.
+    const glyph = el.querySelector(".hud-icon-glyph");
+    if (glyph) glyph.innerHTML = moonPhaseIcon(phase);
     el.title = `Sun & moon — ${moonPhaseName(phase).toLowerCase()}`;
   } catch {
-    /* leave the static glyph */
+    /* leave the icon as it was */
   }
 }

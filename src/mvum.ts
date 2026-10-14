@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { toast } from "./toast";
 import { esc } from "./esc";
@@ -98,6 +98,23 @@ export const VEHICLES: ReadonlyArray<{ field: string; label: string; dates: stri
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
+ * The season a route is open, from whichever vehicle class has dates.
+ *
+ * Get there used to read the car, high-clearance and ATV columns only, so a
+ * seasonal motorcycle or OHV trail showed "Seasonal: 123" with no dates — and
+ * `??` stopped at an EMPTY car column, which is how the USFS export spells "no
+ * dates", masking every class after it. Walks VEHICLES in order, so the
+ * classes a routed vehicle actually is still win when they have dates.
+ */
+export function routeOpenDates(props: Record<string, unknown>): string {
+  for (const v of VEHICLES) {
+    const d = formatDates(props[v.dates]);
+    if (d) return d;
+  }
+  return "";
+}
+
+/**
  * "01/01-12/31" → "year-round"; "06/01-10/15" → "Jun 1 – Oct 15".
  *
  * The field is free text in practice, so anything unrecognised is passed
@@ -165,18 +182,33 @@ export function seasonalCodes(): string[] {
  * opened Find, whether or not the overlay was ever switched on.
  */
 let mvumCache: { abbr: string; data: any } | null = null;
+// Bumped by clearMvumCache, so a read that started before the file changed
+// cannot put the old contents back into the cache when it lands.
+let mvumCacheGen = 0;
+
+/**
+ * Forget the cached overlay. Keyed by state alone, the cache outlived the file
+ * it was read from: after a state was deleted and downloaded again, or its
+ * forest roads re-fetched, the overlay and Get there's road check kept
+ * answering from the old copy until the app restarted.
+ */
+export function clearMvumCache() {
+  mvumCache = null;
+  mvumCacheGen++;
+}
 
 export async function loadMvumFor(abbr: string, cache = true): Promise<any | null> {
   if (!abbr) return null;
   if (mvumCache?.abbr === abbr) return mvumCache.data;
   const inTauri = typeof (window as any).__TAURI_INTERNALS__ !== "undefined";
   if (!inTauri) return null;
+  const gen = mvumCacheGen;
   try {
     const path = await invoke<string>("mvum_path", { abbr });
     const res = await fetch(convertFileSrc(path));
     if (!res.ok) return null;
     const data = await res.json();
-    if (cache) mvumCache = { abbr, data };
+    if (cache && gen === mvumCacheGen) mvumCache = { abbr, data };
     return data;
   } catch {
     return null;
@@ -409,6 +441,9 @@ export function initMvum(deps: {
     packChanged() {
       data = null;
       loadedFor = "";
+      // A pack refresh keeps the same abbreviation, so the module cache would
+      // otherwise hand back the pre-refresh file.
+      clearMvumCache();
       removeLayers();
       if (on) void apply();
     },

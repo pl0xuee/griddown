@@ -51,3 +51,13 @@ describe("parseCoord", () => {
     expect(parseCoord("10T DK 123 45")).toBeNull();
   });
 });
+
+describe("parseCoord — UTM zone range", () => {
+  // "10T…" read with the 1 dropped. The mgrs library decodes zone 0, which put
+  // a confident pin in the mid-Pacific.
+  it("refuses zone 0 and zones past 60", () => {
+    expect(parseCoord("0TDK1234")).toBeNull();
+    expect(parseCoord("61TDK1234")).toBeNull();
+    expect(parseCoord("10TDK1234")).not.toBeNull();
+  });
+});

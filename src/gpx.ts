@@ -1,4 +1,5 @@
 import type { Pt, Track, Waypoint } from "./store";
+import { isTime } from "./valid";
 
 // GPX 1.1 read/write. Kept separate from the UI so it can be exercised directly:
 // this is the format that carries your data between devices and into other
@@ -32,7 +33,7 @@ export function buildGPX(wps: Waypoint[], trks: Track[]): string {
     // <time> precedes <name> in GPX 1.1's wptType sequence. Without it a
     // round-trip through this format reset every pin's age to "just now".
     s += `  <wpt lat="${w.lat}" lon="${w.lng}">`;
-    if (Number.isFinite(w.t)) s += `<time>${new Date(w.t).toISOString()}</time>`;
+    if (isTime(w.t)) s += `<time>${new Date(w.t).toISOString()}</time>`;
     s += `<name>${esc(w.name)}</name>`;
     if (w.note) s += `<desc>${esc(w.note)}</desc>`;
     s += `</wpt>\n`;
@@ -44,8 +45,10 @@ export function buildGPX(wps: Waypoint[], trks: Track[]): string {
       // trkType has no <time> of its own, so the track's single timestamp rides
       // on its first point — the only schema-valid place to put it, and where
       // parseGPX looks for it. We hold no per-point times to write.
-      if (i === 0 && Number.isFinite(t.t)) s += `<time>${new Date(t.t).toISOString()}</time>`;
-      if (p[2] != null) s += `<ele>${p[2]}</ele>`;
+      if (i === 0 && isTime(t.t)) s += `<time>${new Date(t.t).toISOString()}</time>`;
+      // Only a real number. Store guards this too, but a string here is
+      // written into the document unescaped, so it is checked where it lands.
+      if (Number.isFinite(p[2])) s += `<ele>${p[2]}</ele>`;
       s += `</trkpt>\n`;
     });
     s += `  </trkseg></trk>\n`;

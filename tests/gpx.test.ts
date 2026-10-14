@@ -209,3 +209,25 @@ describe("parseGPX", () => {
     expect(() => parseGPX(`this is not xml at all <<<`)).toThrow();
   });
 });
+
+// buildGPX is the last line of defence: store.ts guards these on the way in,
+// but a value that reaches the writer anyway must not break it.
+describe("buildGPX — values it must not trust", () => {
+  it("writes no time for a timestamp Date can't format, instead of throwing", () => {
+    const w = { id: "w1", name: "Pin", lat: 45, lng: -120, t: 1e16 };
+    expect(() => buildGPX([w], [])).not.toThrow();
+    expect(buildGPX([w], [])).not.toContain("<time>");
+  });
+
+  it("writes elevation only when it is a number", () => {
+    const tr = {
+      id: "t1",
+      name: "Walk",
+      t: 1,
+      pts: [[-120, 45, "</ele><wpt><name>INJECTED" as unknown as number]] as any,
+    };
+    const out = buildGPX([], [tr]);
+    expect(out).not.toContain("INJECTED");
+    expect(out).not.toContain("<ele>");
+  });
+});

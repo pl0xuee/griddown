@@ -313,3 +313,92 @@ describe("a destination on the wrong side of a oneway", () => {
     expect(r!.snappedToM).toBeLessThan(1);
   });
 });
+
+describe("findRoute is optimal", () => {
+  // The heap used to keep one key per node, and re-pushing a node with a
+  // cheaper path quietly lowered the key of its old entry without sifting it —
+  // so the heap stopped being a heap and about one query in two hundred came
+  // back longer than the best route. Checked here against plain Dijkstra on
+  // small random networks, where the true answer is cheap to brute-force.
+  it("matches brute-force Dijkstra on random graphs", () => {
+    let seed = 1;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const kinds = ["major_road", "minor_road", "path"] as const;
+    let compared = 0;
+    for (let trial = 0; trial < 400; trial++) {
+      const N = 30;
+      const pts: [number, number][] = Array.from({ length: N }, () => [
+        -122 + rnd() * 0.05,
+        45 + rnd() * 0.05,
+      ]);
+      const segs: RoadSeg[] = [];
+      for (let i = 0; i < 70; i++) {
+        const a = Math.floor(rnd() * N);
+        const b = Math.floor(rnd() * N);
+        if (a === b) continue;
+        segs.push({
+          coords: [pts[a], pts[b]],
+          kind: kinds[Math.floor(rnd() * 3)],
+          detail: rnd() < 0.2 ? "track" : "x",
+          oneway: rnd() < 0.3,
+        });
+      }
+      const g = buildRouteGraph(segs, { stitchMeters: 0 });
+      const s = Math.floor(rnd() * N);
+      const t = Math.floor(rnd() * N);
+      const n = g.nodeCount;
+      const nodeOf = (p: [number, number]) => {
+        for (let i = 0; i < n; i++) {
+          if (Math.abs(g.lng[i] - p[0]) < 1e-9 && Math.abs(g.lat[i] - p[1]) < 1e-9) return i;
+        }
+        return -1;
+      };
+      const S = nodeOf(pts[s]);
+      const T = nodeOf(pts[t]);
+      if (S < 0 || T < 0 || S === T) continue;
+
+      const d = new Float64Array(n).fill(Infinity);
+      const done = new Uint8Array(n);
+      d[S] = 0;
+      for (;;) {
+        let u = -1;
+        for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i;
+        if (u < 0) break;
+        done[u] = 1;
+        for (let k = g.start[u]; k < g.start[u + 1]; k++) {
+          const v = g.eTo[k];
+          if (d[u] + g.eCost[k] < d[v]) d[v] = d[u] + g.eCost[k];
+        }
+      }
+      if (!Number.isFinite(d[T])) continue;
+
+      const r = findRoute(g, pts[s], pts[t], { snapMeters: 1 });
+      expect(r).not.toBeNull();
+      const ids = r!.coords.map(nodeOf);
+      if (ids[ids.length - 1] !== T) continue; // fell back to a nearer goal
+      let cost = 0;
+      for (let i = 1; i < ids.length; i++) {
+        let best = Infinity;
+        for (let k = g.start[ids[i - 1]]; k < g.start[ids[i - 1] + 1]; k++) {
+          if (g.eTo[k] === ids[i]) best = Math.min(best, g.eCost[k]);
+        }
+        cost += best;
+      }
+      expect(cost).toBeLessThanOrEqual(d[T] * (1 + 1e-9));
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(100);
+  });
+
+  // Both ends snapping to the same node is "you're already at the nearest
+  // road", not "no route": null made Get there try every zoom and then report
+  // no connected road at all.
+  it("returns a single-point route when both ends snap to one node", () => {
+    const end: [number, number] = [A[0] + 0.002, A[1]];
+    const g = buildRouteGraph([road([A, end])]);
+    const r = findRoute(g, [end[0], end[1] + 0.0014], [end[0] + 0.0019, end[1]]);
+    expect(r).not.toBeNull();
+    expect(r!.coords).toHaveLength(1);
+    expect(r!.meters).toBe(0);
+  });
+});

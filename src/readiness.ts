@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { loadMarks, marksUnreadable } from "./store";
+import { hasContent } from "./backup";
 import { planIssues } from "./plan";
 import { kitIssues } from "./kit";
 import { rosterIssues } from "./roster";
@@ -145,11 +146,11 @@ async function buildChecks(terrainAvailable: () => boolean): Promise<Check[]> {
   // --- Your own data ---
   const marks = await loadMarks();
   const unreadable = marksUnreadable();
-  const n =
-    marks.waypoints.length +
-    marks.tracks.length +
-    marks.plans.length +
-    marks.kits.length;
+  // The same test the backup itself uses. This one counted pins, tracks,
+  // plans and kits only, so a household that had written down nothing but its
+  // roster — names, blood groups, medication — and its comms plan was told
+  // there was nothing to back up, with a green tick.
+  const anything = hasContent(marks);
   if (unreadable) {
     // The whole point of this panel is catching exactly this before it matters.
     // An empty list here means "couldn't read", not "none" — reporting it as
@@ -274,7 +275,7 @@ async function buildChecks(terrainAvailable: () => boolean): Promise<Check[]> {
       detail: "Can't tell — your marks couldn't be read.",
       fix: "Sort out the marks problem above first.",
     });
-  } else if (n === 0) {
+  } else if (!anything) {
     checks.push({
       label: "Backup",
       level: "ok",

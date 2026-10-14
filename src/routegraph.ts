@@ -755,53 +755,64 @@ export function snapPair(
   return best;
 }
 
-// Binary min-heap keyed by f-score.
+// Binary min-heap of (node, f-score) entries.
+//
+// The key lives in the entry, not in a per-node table. A* pushes a node again
+// whenever it finds a cheaper way in, leaving the old entry behind to be skipped
+// when it surfaces. With a per-node table, that second push also silently
+// lowered the key of the entry already in the heap without sifting it up — the
+// heap stopped being a heap, nodes were closed before their cheapest path had
+// been found, and roughly one query in two hundred came back as a route that
+// was not the shortest.
 class Heap {
   private a: number[] = [];
-  private f: Float64Array;
-  constructor(size: number) {
-    this.f = new Float64Array(size);
-  }
-  setF(id: number, v: number) {
-    this.f[id] = v;
-  }
-  // The sifts swap with a scalar temp rather than a destructuring swap: the
+  private k: number[] = [];
+  // The sifts swap with scalar temps rather than a destructuring swap: the
   // array-literal form allocates a two-element array on every step of every
   // sift, which is the hottest loop A* has.
-  push(id: number) {
+  push(id: number, key: number) {
     const a = this.a;
-    const f = this.f;
+    const k = this.k;
     a.push(id);
+    k.push(key);
     let i = a.length - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (f[a[p]] <= f[a[i]]) break;
+      if (k[p] <= k[i]) break;
       const t = a[p];
       a[p] = a[i];
       a[i] = t;
+      const tk = k[p];
+      k[p] = k[i];
+      k[i] = tk;
       i = p;
     }
   }
   pop(): number | undefined {
     const a = this.a;
+    const k = this.k;
     if (!a.length) return undefined;
-    const f = this.f;
     const top = a[0];
     const last = a.pop()!;
+    const lastK = k.pop()!;
     const n = a.length;
     if (n) {
       a[0] = last;
+      k[0] = lastK;
       let i = 0;
       for (;;) {
         const l = 2 * i + 1;
         const r = l + 1;
         let s = i;
-        if (l < n && f[a[l]] < f[a[s]]) s = l;
-        if (r < n && f[a[r]] < f[a[s]]) s = r;
+        if (l < n && k[l] < k[s]) s = l;
+        if (r < n && k[r] < k[s]) s = r;
         if (s === i) break;
         const t = a[s];
         a[s] = a[i];
         a[i] = t;
+        const tk = k[s];
+        k[s] = k[i];
+        k[i] = tk;
         i = s;
       }
     }
@@ -829,7 +840,24 @@ export function findRoute(
   const { start } = pair;
   let goal = pair.goal;
   let goalM = pair.goalM;
-  if (start === goal) return null;
+  if (start === goal) {
+    // Both ends snapped to the same node: a road end with the destination just
+    // off it, a few hundred metres from where you are standing. That is not "no
+    // route" — you are already at the nearest point the network gets to — and
+    // returning null made computeLeg try every zoom level and then say there was
+    // no connected road at all. A single-point route says the true thing, and
+    // snappedFromM/snappedToM carry the walk at either end.
+    return {
+      coords: [[g.lng[start], g.lat[start]]],
+      meters: 0,
+      steps: [],
+      usedTrail: false,
+      directMeters: haversine(from, to),
+      snappedFromM: pair.startM,
+      snappedToM: goalM,
+      bridgedMeters: 0,
+    };
+  }
 
   const n = g.nodeCount;
   // Hoisted: the relax loop below reads five of these per edge, and going
@@ -840,12 +868,11 @@ export function findRoute(
   const cameFrom = new Int32Array(n).fill(-1);
   const cameEdge = new Int32Array(n).fill(-1);
   const closed = new Uint8Array(n);
-  const heap = new Heap(n);
+  const heap = new Heap();
   const goalPt: [number, number] = [lng[goal], lat[goal]];
 
   gScore[start] = 0;
-  heap.setF(start, haversine([lng[start], lat[start]], goalPt));
-  heap.push(start);
+  heap.push(start, haversine([lng[start], lat[start]], goalPt));
 
   while (heap.size) {
     const cur = heap.pop()!;
@@ -862,8 +889,7 @@ export function findRoute(
         gScore[to] = tentative;
         cameFrom[to] = cur;
         cameEdge[to] = eSeg[i];
-        heap.setF(to, tentative + haversine([lng[to], lat[to]], goalPt));
-        heap.push(to);
+        heap.push(to, tentative + haversine([lng[to], lat[to]], goalPt));
       }
     }
   }
@@ -889,6 +915,10 @@ export function findRoute(
       bestId = cand.id;
       break;
     }
+    // bestId === start stays "no route", unlike start === goal above. There
+    // the destination is just off the road you are on; here the network goes
+    // there and you cannot drive it — the far side of a one-way, the other
+    // carriageway — and a zero-length route would hide exactly that.
     if (bestId < 0 || bestId === start) return null;
     goal = bestId;
     goalM = bestM;

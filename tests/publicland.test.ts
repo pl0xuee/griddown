@@ -70,8 +70,18 @@ describe("designationOf", () => {
       // to the local-park rule and be reported as a city park closing at dusk.
       ["Lewis and Clark National Historical Park", "national_park"],
       ["Oregon Caves National Preserve", "national_park"],
+      // A state park that happens to have the word in its name (Michigan).
+      ["Wilderness State Park", "state_park"],
     ];
     for (const [name, want] of real) expect([name, designationOf(name)]).toEqual([name, want]);
+  });
+
+  it("does not tell you hunting is banned in a national preserve", () => {
+    const hunt = landInfo("national_park", "Big Cypress National Preserve")!.rules.find(
+      (x) => x.label === "Hunt"
+    )!;
+    expect(hunt.ok).not.toBe(false);
+    expect(landInfo("national_park", "Crater Lake National Park")!.rules.find((x) => x.label === "Hunt")!.ok).toBe(false);
   });
 
   it("returns null when the name says nothing useful", () => {

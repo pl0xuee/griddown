@@ -119,9 +119,12 @@ export interface StatePlant {
  *
  * This deliberately does NOT hide plants that are unrecorded in your state, and
  * that decision came from looking at the data rather than from caution in the
- * abstract. USDA's per-state export is not a state flora: it returns 4,856
- * species for Oregon but 44 for Minnesota and 77 for Pennsylvania. Foxglove —
- * naturalised across much of the country — comes back for two states.
+ * abstract. The ranges were first built from USDA's per-state checklist export,
+ * which was not a state flora at all — 4,856 species for Oregon, 77 for
+ * Pennsylvania — and put foxglove in two states. They now come from USDA's
+ * per-taxon distribution, which is far better (foxglove: 28 states), but it is
+ * still a record of where specimens were documented, not a guarantee of where a
+ * plant is absent. Weeds spread, and the fungi have no USDA range at all.
  *
  * So absence from a state list is not evidence of absence, and a filter built on
  * it would quietly drop water hemlock from the list of somebody standing next to

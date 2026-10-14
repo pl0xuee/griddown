@@ -25,8 +25,52 @@ export interface PromptOptions {
   okLabel?: string;
 }
 
+// Dialogs can stack — a prompt opened from a panel while another is up — and
+// every one listens on `document`. Without an order, one Enter accepted all of
+// them at once, and Tab walked out of the card so Space could press a button
+// behind the backdrop and open a second. Only the top dialog answers keys, and
+// focus stays inside it.
+const stack: HTMLElement[] = [];
+
+function isTop(overlay: HTMLElement): boolean {
+  // Skip anything no longer in the document, so one torn down without being
+  // answered cannot leave every later dialog deaf.
+  const live = stack.filter((o) => o.isConnected);
+  return live[live.length - 1] === overlay;
+}
+
+function pushDialog(overlay: HTMLElement) {
+  stack.push(overlay);
+}
+
+function popDialog(overlay: HTMLElement) {
+  const i = stack.indexOf(overlay);
+  if (i >= 0) stack.splice(i, 1);
+}
+
+/** Keep Tab inside the card, wrapping at either end. */
+function trapTab(e: KeyboardEvent, card: HTMLElement) {
+  if (e.key !== "Tab") return;
+  const f = Array.from(card.querySelectorAll<HTMLElement>("button, input"));
+  if (!f.length) return;
+  const first = f[0];
+  const last = f[f.length - 1];
+  const at = document.activeElement;
+  if (!card.contains(at)) {
+    e.preventDefault();
+    first.focus();
+  } else if (e.shiftKey && at === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 interface Built {
   overlay: HTMLDivElement;
+  card: HTMLDivElement;
   input?: HTMLInputElement;
   ok: HTMLButtonElement;
   cancel: HTMLButtonElement;
@@ -76,7 +120,7 @@ function build(message: string, opts: PromptOptions | null): Built {
   card.appendChild(row);
   overlay.appendChild(card);
 
-  return { overlay, input, ok, cancel };
+  return { overlay, card, input, ok, cancel };
 }
 
 /**
@@ -86,7 +130,7 @@ function build(message: string, opts: PromptOptions | null): Built {
  */
 function ask(message: string, opts: PromptOptions | null): Promise<string | null | boolean> {
   return new Promise((resolve) => {
-    const { overlay, input, ok, cancel } = build(message, opts);
+    const { overlay, card, input, ok, cancel } = build(message, opts);
     // Restore focus to whatever opened this, so keyboard users are not dumped
     // back at the top of the document.
     const opener = document.activeElement as HTMLElement | null;
@@ -96,6 +140,7 @@ function ask(message: string, opts: PromptOptions | null): Promise<string | null
       if (done) return; // Enter and click can both land before removal.
       done = true;
       document.removeEventListener("keydown", onKey, true);
+      popDialog(overlay);
       overlay.remove();
       opener?.focus?.();
       resolve(result);
@@ -105,6 +150,8 @@ function ask(message: string, opts: PromptOptions | null): Promise<string | null
     const reject = () => close(opts ? null : false);
 
     function onKey(e: KeyboardEvent) {
+      if (!isTop(overlay)) return;
+      trapTab(e, card);
       if (e.key === "Escape") {
         e.preventDefault();
         reject();
@@ -122,6 +169,7 @@ function ask(message: string, opts: PromptOptions | null): Promise<string | null
     });
     document.addEventListener("keydown", onKey, true);
 
+    pushDialog(overlay);
     document.body.appendChild(overlay);
     (input ?? ok).focus();
     input?.select();
@@ -176,6 +224,7 @@ export function chooseAction<T>(message: string, choices: Choice<T>[]): Promise<
       if (done) return; // a second button can land before removal
       done = true;
       document.removeEventListener("keydown", onKey, true);
+      popDialog(overlay);
       overlay.remove();
       opener?.focus?.();
       resolve(result);
@@ -219,6 +268,8 @@ export function chooseAction<T>(message: string, choices: Choice<T>[]): Promise<
     // list destroys nothing, and burying the choices under their own escape
     // hatch would just cost everyone a tab.
     function onKey(e: KeyboardEvent) {
+      if (!isTop(overlay)) return;
+      trapTab(e, card);
       if (e.key === "Escape") {
         e.preventDefault();
         close(null);
@@ -232,6 +283,7 @@ export function chooseAction<T>(message: string, choices: Choice<T>[]): Promise<
     });
     document.addEventListener("keydown", onKey, true);
 
+    pushDialog(overlay);
     document.body.appendChild(overlay);
     (buttons[0] ?? cancel).focus();
   });

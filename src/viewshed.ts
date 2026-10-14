@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { sweepViewshed, R_EARTH } from "./sweep";
 import { loadElevationGrid } from "./dem";
 import { toast } from "./toast";
@@ -57,7 +57,10 @@ interface ComputeResult {
   tilesMissing: number;
 }
 
-async function compute(map: maplibregl.Map): Promise<ComputeResult> {
+async function compute(
+  map: maplibregl.Map,
+  stillWanted: () => boolean = () => true
+): Promise<ComputeResult> {
   const c = map.getCenter();
   const radiusM = viewshedRadiusM();
   const steps = Math.round(radiusM / STEP_M);
@@ -72,9 +75,12 @@ async function compute(map: maplibregl.Map): Promise<ComputeResult> {
   try {
     dem = await loadElevationGrid({ west, south, east, north });
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), "error");
+    if (stillWanted()) toast(e instanceof Error ? e.message : String(e), "error");
     return { ok: false, radiusM, noData: 0, total: 0, tilesMissing: 0 };
   }
+  // Superseded while the tiles loaded (the range was changed): draw nothing.
+  // The sweep below is synchronous, so this is the only point it can happen.
+  if (!stillWanted()) return { ok: false, radiusM, noData: 0, total: 0, tilesMissing: 0 };
   const obs = dem.sample(c.lng, c.lat);
   if (obs == null) {
     // Distinguish "this pack has no terrain" from "the terrain failed to load".
@@ -203,9 +209,14 @@ export function initViewshed(getMap: () => maplibregl.Map) {
   let shown = false;
   const btn = document.getElementById("viewshed-toggle");
   const radiusSel = document.getElementById("viewshed-radius") as HTMLSelectElement | null;
+  // Bumped when the range changes, so a sweep still loading tiles for the old
+  // range does not land afterwards, add its layer and mark itself shown while
+  // the selector says something else.
+  let gen = 0;
   if (radiusSel) {
     radiusSel.value = String(viewshedRadiusMi());
     radiusSel.addEventListener("change", () => {
+      gen++;
       localStorage.setItem(RADIUS_KEY, radiusSel.value);
       // The drawn sweep is for the old radius; make the user re-run it.
       const map = getMap();
@@ -232,8 +243,10 @@ export function initViewshed(getMap: () => maplibregl.Map) {
     const mi = viewshedRadiusMi();
     toast(`Computing viewshed from the crosshair (${mi} mi)…`);
     btn.setAttribute("disabled", "");
+    const myGen = ++gen;
     try {
-      const res = await compute(map);
+      const res = await compute(map, () => myGen === gen);
+      if (myGen !== gen) return;
       shown = res.ok;
       btn.classList.toggle("off", !shown);
       if (!shown) return;

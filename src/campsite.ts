@@ -18,6 +18,13 @@ export interface CampInputs {
   land: "public" | "military" | "unknown";
   /** Is the spot in mapped wetland? */
   wetland: boolean;
+  /**
+   * Radius actually searched for water, in metres, when it is less than the
+   * ~2 miles the "no water" verdict claims. The search can only see what the
+   * map has drawn on screen, and zoomed in that can be a few hundred metres —
+   * "no water within 2 miles" was then said about a creek just off the edge.
+   */
+  searchedMeters?: number;
 }
 
 export interface CampResult {
@@ -74,7 +81,15 @@ export function scoreCamp(i: CampInputs): CampResult {
   }
 
   // --- Water proximity: close is convenient, too close floods and chills ---
-  if (i.waterMeters == null) {
+  // The full search reaches ~3 km; anything short of that (allowing for
+  // rounding) is a partial look, and is reported as one without the penalty —
+  // not having looked is not evidence of a dry camp.
+  const partial = i.searchedMeters != null && i.searchedMeters < 2800;
+  if (i.waterMeters == null && partial) {
+    reasons.push(
+      `No mapped water within ${dist(i.searchedMeters!)} — only what's on screen was searched. Zoom out and check again to look further.`
+    );
+  } else if (i.waterMeters == null) {
     score -= 1;
     reasons.push("No water within about 2 miles — you'd have to carry it in.");
   } else if (i.waterMeters < 30) {
@@ -115,4 +130,54 @@ export function scoreCamp(i: CampInputs): CampResult {
   else verdict = "poor";
 
   return { verdict, reasons };
+}
+
+/**
+ * Metres from a point to the nearest part of a GeoJSON geometry — to its
+ * lines, not just its vertices.
+ *
+ * Measuring to the nearest vertex overstated the distance on mapped rivers,
+ * whose vertices can be hundreds of metres apart on a straight reach: standing
+ * beside the middle of one read as a long walk to water. Uses a local flat
+ * projection around the point, which is exact enough over the few kilometres
+ * the camp check searches.
+ */
+export function distanceToGeometryM(
+  geom: { type: string; coordinates?: unknown } | null | undefined,
+  lng: number,
+  lat: number
+): number {
+  if (!geom || geom.coordinates == null) return Infinity;
+  const kx = 111320 * Math.cos((lat * Math.PI) / 180);
+  const ky = 110574;
+  const px = (c: number[]) => (c[0] - lng) * kx;
+  const py = (c: number[]) => (c[1] - lat) * ky;
+  let best = Infinity;
+  const point = (c: number[]) => {
+    const d = Math.hypot(px(c), py(c));
+    if (d < best) best = d;
+  };
+  const line = (cs: number[][]) => {
+    if (cs.length === 1) point(cs[0]);
+    for (let i = 1; i < cs.length; i++) {
+      const ax = px(cs[i - 1]), ay = py(cs[i - 1]);
+      const bx = px(cs[i]), by = py(cs[i]);
+      const dx = bx - ax, dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      // Projection of the origin onto the segment, clamped to its ends.
+      const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      const d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (d < best) best = d;
+    }
+  };
+  const c = geom.coordinates as any;
+  switch (geom.type) {
+    case "Point": point(c); break;
+    case "MultiPoint": c.forEach(point); break;
+    case "LineString": line(c); break;
+    case "MultiLineString":
+    case "Polygon": c.forEach(line); break;
+    case "MultiPolygon": c.forEach((poly: number[][][]) => poly.forEach(line)); break;
+  }
+  return best;
 }

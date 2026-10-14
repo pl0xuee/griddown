@@ -55,6 +55,21 @@ function stripDevRegion() {
 export default defineConfig(async () => ({
   plugins: [stripDevRegion()],
 
+  // The oldest WebKit this ships to: iOS 15.4 (tauri.conf.json sets the same
+  // floor). MapLibre 6 is published as ES2022 and uses syntax newer than that —
+  // class static blocks are Safari 16.4 — so the bundle is transpiled down to
+  // what 15.4 parses. Syntax only: an API it lacks is not added, which is why
+  // the floor is 15.4 and not 15.0 (MapLibre calls Object.hasOwn and Array.at).
+  build: {
+    target: ["es2022", "safari15.4"],
+  },
+  // The map worker is built as an ES module, the form MapLibre 6 starts it in
+  // (`new Worker(url, { type: "module" })`, supported since Safari 15). The
+  // same build target applies to it.
+  worker: {
+    format: "es",
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

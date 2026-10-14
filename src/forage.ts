@@ -176,7 +176,11 @@ export function likelyForage(w: {
       add(plants, west ? "Huckleberry" : "Blueberry", "Pine nuts", "Wild strawberry", "Miner's lettuce", "Cattail (near water)");
       break;
     case "hardwood forest":
-      add(plants, "Blackberry", "Acorns (leach first)", west ? "Elderberry" : "Pawpaw", "Wild grape", "Hickory nuts", "Ramps");
+      // Ramps are an eastern plant. In the West the onion-like thing coming up
+      // in spring woods is far more likely to be death camas or false
+      // hellebore, so the suggestion is not made there at all.
+      add(plants, "Blackberry", "Acorns (leach first)", west ? "Elderberry" : "Pawpaw", "Wild grape", "Hickory nuts");
+      if (!west) add(plants, "Ramps");
       break;
     case "forest":
       add(plants, "Berries", "Acorns (leach first)", "Wild greens");

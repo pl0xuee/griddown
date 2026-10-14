@@ -237,12 +237,20 @@ export const KIT_TEMPLATES: KitTemplate[] = [
             grams: 40,
             note: "Each burns three or four minutes, which is what wet kindling actually needs. Free to make and better than anything sold as tinder.",
           },
+          // The stove and its gas are two lines because only one of them
+          // scales. They were one item marked as fuel, so a bag for four asked
+          // for four stoves.
           {
-            name: "Canister stove and 100 g gas",
-            qty: 3,
-            unit: "days",
-            grams: 340,
-            note: "A 100 g canister boils roughly 8 litres — three days of meals and hot drinks with nothing spare. In winter it is half that, and the canister has to sleep in the bag with you or it will not light.",
+            name: "Canister stove",
+            grams: 150,
+            note: "One per group, not per person. Light it once at home before it goes in the bag — a stove that has never been lit is a guess.",
+          },
+          {
+            name: "Gas — 100 g canister",
+            qty: 1,
+            unit: "canisters",
+            grams: 190,
+            note: "A 100 g canister boils roughly 8 litres — three days of one person's meals and hot drinks with nothing spare. In winter it is half that, and the canister has to sleep in the bag with you or it will not light.",
             supply: "fuel",
           },
         ],

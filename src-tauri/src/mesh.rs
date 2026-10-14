@@ -248,16 +248,19 @@ fn apply_position(node: &mut MeshNode, p: &Position) {
     // longitude was not (the range check in decode_position drops one and keeps
     // the other) would otherwise leave the node holding the new latitude beside
     // whatever longitude it had before — a position that was never reported.
-    // Altitude and time below are independent and still worth taking.
+    // Altitude below is independent and still worth taking. The fix time is
+    // not: it is the age of the position, so stamping it on a packet whose
+    // position was thrown away would make the OLD position look fresh — the
+    // exact failure the freshness colours exist to prevent.
     if p.lat.is_some() && p.lng.is_some() {
         node.lat = p.lat;
         node.lng = p.lng;
+        if p.time.is_some() {
+            node.pos_time = p.time;
+        }
     }
     if p.altitude.is_some() {
         node.altitude = p.altitude;
-    }
-    if p.time.is_some() {
-        node.pos_time = p.time;
     }
     node.uncertainty_m = p.precision_bits.and_then(uncertainty_metres);
 }
@@ -587,7 +590,21 @@ pub async fn mesh_connect(app: AppHandle, host: String, port: u16) -> Result<(),
         .set_write_timeout(Some(std::time::Duration::from_secs(15)))
         .map_err(|e| e.to_string())?;
     let stream = Arc::new(stream);
-    *SOCKET.lock().unwrap() = Some(Arc::clone(&stream));
+    {
+        // Disconnect, or a newer connect, may have happened during the up to
+        // ten seconds per address spent above. Going on regardless stored this
+        // socket over the live one, announced "Connected" over a panel the user
+        // had just disconnected, and held the connection open until the next
+        // connect. Checked under the SOCKET lock: mesh_disconnect bumps the
+        // generation before it takes the lock, so either it sees this socket
+        // and shuts it, or this sees its bump and stands down.
+        let mut slot = SOCKET.lock().unwrap();
+        if GENERATION.load(Ordering::SeqCst) != generation {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+            return Err("cancelled".into());
+        }
+        *slot = Some(Arc::clone(&stream));
+    }
 
     // Ask the radio to dump its database and then stream live packets.
     let config_id: u32 = (now_secs() as u32).rotate_left(7) | 1;
@@ -598,7 +615,9 @@ pub async fn mesh_connect(app: AppHandle, host: String, port: u16) -> Result<(),
         return Err(format!("Radio didn't accept the handshake: {e}"));
     }
 
-    let _ = app.emit("mesh-status", format!("Connected to {addr} — syncing…"));
+    if GENERATION.load(Ordering::SeqCst) == generation {
+        let _ = app.emit("mesh-status", format!("Connected to {addr} — syncing…"));
+    }
 
     std::thread::spawn(move || {
         let mut reader = FrameReader::default();
@@ -645,10 +664,12 @@ pub async fn mesh_connect(app: AppHandle, host: String, port: u16) -> Result<(),
                         changed = true;
                     }
                     Update::ConfigComplete(_) => {
-                        let _ = app.emit(
-                            "mesh-status",
-                            format!("Connected to {addr} — {} nodes", nodes.len()),
-                        );
+                        if GENERATION.load(Ordering::SeqCst) == generation {
+                            let _ = app.emit(
+                                "mesh-status",
+                                format!("Connected to {addr} — {} nodes", nodes.len()),
+                            );
+                        }
                     }
                     Update::Ignored => {}
                 }
@@ -662,7 +683,9 @@ pub async fn mesh_connect(app: AppHandle, host: String, port: u16) -> Result<(),
             if last_beat.elapsed() > std::time::Duration::from_secs(60) {
                 last_beat = std::time::Instant::now();
                 if (&*stream).write_all(&frame(&heartbeat())).is_err() {
-                    let _ = app.emit("mesh-status", "Lost the radio connection".to_string());
+                    if GENERATION.load(Ordering::SeqCst) == generation {
+                        let _ = app.emit("mesh-status", "Lost the radio connection".to_string());
+                    }
                     return;
                 }
             }
@@ -770,6 +793,25 @@ mod tests {
         // Not 45 N, -118 — a place the radio never reported being.
         assert_eq!(node.lat, Some(45.0));
         assert_eq!(node.lng, Some(-122.0));
+    }
+
+    #[test]
+    fn a_half_rejected_fix_does_not_freshen_the_old_position() {
+        let mut node = MeshNode {
+            lat: Some(45.0),
+            lng: Some(-122.0),
+            pos_time: Some(1000),
+            ..Default::default()
+        };
+        let p = Position {
+            lat: Some(46.0),
+            lng: None,
+            time: Some(9000),
+            ..Default::default()
+        };
+        apply_position(&mut node, &p);
+        // The kept position is still the one reported at t=1000.
+        assert_eq!(node.pos_time, Some(1000));
     }
 
     #[test]

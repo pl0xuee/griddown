@@ -3,6 +3,7 @@ import {
   mvumClass,
   vehicleAccess,
   formatDates,
+  routeOpenDates,
   colorExpression,
   seasonalCodes,
   MVUM_CLASSES,
@@ -230,5 +231,26 @@ describe("vehicle field names", () => {
   it("has three pairs that are NOT the naive field + _datesopen", () => {
     const odd = VEHICLES.filter((v) => v.dates !== `${v.field}_datesopen`).map((v) => v.field);
     expect(odd).toEqual(["fourwd_gt50inches", "twowd_gt50inches", "other_ohv_lt50inches"]);
+  });
+});
+
+describe("routeOpenDates", () => {
+  it("finds the season on a motorcycle-only trail", () => {
+    expect(routeOpenDates({ motorcycle: "open", motorcycle_datesopen: "06/15-10/31" })).toBe(
+      "Jun 15 – Oct 31"
+    );
+  });
+
+  it("looks past an empty car column, the export's way of saying no dates", () => {
+    expect(
+      routeOpenDates({ passengervehicle_datesopen: "", other_ohv_lt50_datesopen: "05/01-09/30" })
+    ).toBe("May 1 – Sep 30");
+  });
+
+  it("prefers the classes a routed vehicle actually is", () => {
+    expect(
+      routeOpenDates({ highclearancevehicle_datesopen: "07/01-09/15", atv_datesopen: "01/01-12/31" })
+    ).toBe("Jul 1 – Sep 15");
+    expect(routeOpenDates({})).toBe("");
   });
 });

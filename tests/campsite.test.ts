@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoreCamp } from "../src/campsite";
+import { scoreCamp, distanceToGeometryM } from "../src/campsite";
 
 const base = {
   slopeDeg: 3,
@@ -56,5 +56,49 @@ describe("scoreCamp", () => {
   it("flags unknown land ownership as a thing to verify", () => {
     const r = scoreCamp({ ...base, land: "unknown" });
     expect(r.reasons.join(" ")).toMatch(/private|ownership|verify/i);
+  });
+});
+
+describe("scoreCamp — a partial search for water", () => {
+  // Zoomed in, the search only sees what's on screen. "No water within about
+  // 2 miles" was then said about a creek just off the edge.
+  it("does not claim 2 miles when it searched a few hundred feet", () => {
+    const r = scoreCamp({ ...base, waterMeters: null, searchedMeters: 300 });
+    const said = r.reasons.join(" ");
+    expect(said).not.toMatch(/2 miles/);
+    expect(said).toMatch(/on screen/);
+  });
+
+  it("still says carry water when the full radius was searched", () => {
+    const r = scoreCamp({ ...base, waterMeters: null, searchedMeters: 3000 });
+    expect(r.reasons.join(" ")).toMatch(/2 miles/);
+  });
+});
+
+describe("distanceToGeometryM", () => {
+  const lat = 44;
+  const lng = -121;
+  const dLng = 1000 / (111320 * Math.cos((lat * Math.PI) / 180)); // ≈ 1 km
+
+  it("measures to the line, not its far-apart vertices", () => {
+    // A straight river reach 2 km long passing 100 m north of the point.
+    const dLat = 100 / 110574;
+    const d = distanceToGeometryM(
+      { type: "LineString", coordinates: [[lng - dLng, lat + dLat], [lng + dLng, lat + dLat]] },
+      lng,
+      lat
+    );
+    expect(d).toBeGreaterThan(95);
+    expect(d).toBeLessThan(105);
+  });
+
+  it("measures to a point geometry", () => {
+    const d = distanceToGeometryM({ type: "Point", coordinates: [lng + dLng, lat] }, lng, lat);
+    expect(d).toBeGreaterThan(990);
+    expect(d).toBeLessThan(1010);
+  });
+
+  it("is infinite for no geometry", () => {
+    expect(distanceToGeometryM(null, lng, lat)).toBe(Infinity);
   });
 });

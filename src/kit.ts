@@ -117,7 +117,16 @@ function isoDate(ms: number): string {
 function parseDate(s: string | undefined): number | null {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const t = Date.parse(`${s}T00:00:00Z`);
-  return Number.isFinite(t) ? t : null;
+  // Round-trip, because engines disagree about 2027-02-31: V8 rolls it over
+  // to 3 March, WebKit refuses it. A date that only means something on one of
+  // them is not a date to plan a rotation around.
+  return Number.isFinite(t) && isoDate(t) === s ? t : null;
+}
+
+/** Is this an expiry date the kit can actually act on? The panel checks
+ *  before saving, because one it can't read is treated as no date at all. */
+export function isExpiryDate(s: string): boolean {
+  return parseDate(s) != null;
 }
 
 function addMonths(ms: number, months: number): number {
@@ -346,7 +355,8 @@ export interface Coverage {
   waterL: number;
   /** Days that lasts the household, or null when nothing says. */
   waterDays: number | null;
-  /** Days of food, only when the kit states food in days. */
+  /** Days of food for the household — the stated person-days divided by
+   *  the people — only when the kit states food in days. */
   foodDays: number | null;
 }
 
@@ -378,7 +388,11 @@ export function supplyCoverage(k: Kit, people: number): Coverage {
     waterL,
     waterDays:
       people > 0 && waterL > 0 ? waterL / (people * WATER_L_PER_DAY) : null,
-    foodDays: sawFoodDays ? foodDays : null,
+    // Food is written down in person-days — the templates scale "3 days" by
+    // the household — so the sum is person-days too. Shown as plain days it
+    // told a family of three with a full go bag they had nine days of food.
+    // Water is divided by people for the same reason.
+    foodDays: sawFoodDays && people > 0 ? foodDays / people : null,
   };
 }
 

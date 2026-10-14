@@ -24,6 +24,12 @@ export const isOptStr = (v: unknown): v is string | undefined =>
 export const isNum = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
+/** A millisecond timestamp `new Date()` can format. Past ±8.64e15 it is an
+ *  Invalid Date, and `toISOString()` on that throws rather than returning
+ *  something wrong — which, inside an export, means no export. */
+export const isTime = (v: unknown): v is number =>
+  isNum(v) && Math.abs(v) <= 8.64e15;
+
 /** A point on Earth, not merely two finite numbers. */
 export function isLatLng(lat: unknown, lng: unknown): boolean {
   return (

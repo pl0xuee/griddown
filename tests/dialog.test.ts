@@ -301,3 +301,42 @@ describe("promptAction", () => {
     expect(count).toBe(1);
   });
 });
+
+// Every dialog listens on document. Stacked, one Enter used to answer all of
+// them, and Tab walked out of the card to the buttons behind the backdrop.
+describe("stacked dialogs", () => {
+  it("one Enter answers only the dialog on top", async () => {
+    let lowerDone = false;
+    const lower = confirmAction("Delete this plan?").then((v) => {
+      lowerDone = true;
+      return v;
+    });
+    const upper = promptAction("Name this route", { value: "Primary" });
+    key("Enter");
+    expect(await upper).toBe("Primary");
+    await Promise.resolve();
+    expect(lowerDone).toBe(false);
+    expect(document.querySelectorAll(".ask")).toHaveLength(1);
+    // The one underneath answers keys again once it is on top.
+    key("Escape");
+    expect(await lower).toBe(false);
+  });
+
+  it("Tab wraps inside the card instead of leaving it", () => {
+    void confirmAction("Delete?");
+    const ok = btn("OK");
+    ok.focus();
+    const e = keyEvent("Tab");
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(btn("Cancel"));
+  });
+
+  it("Tab from outside the card pulls focus back into it", () => {
+    const behind = document.createElement("button");
+    document.body.appendChild(behind);
+    void confirmAction("Delete?");
+    behind.focus();
+    keyEvent("Tab");
+    expect(document.querySelector(".ask-card")!.contains(document.activeElement)).toBe(true);
+  });
+});

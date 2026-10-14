@@ -53,6 +53,15 @@ describe("freshness", () => {
   it("does not call a clock-skewed future fix stale", () => {
     expect(freshness(now + 60, now)).toBe("live");
   });
+
+  // A sender clock hours ahead gave a negative age, which read as "live" for
+  // as long as that clock stayed ahead. Beyond normal skew the time is unknown.
+  it("does not call a fix far in the future live", () => {
+    expect(freshness(now + 600, now)).toBe("live");
+    expect(freshness(now + 601, now)).toBe("old");
+    expect(freshness(now + 3 * 86400, now)).toBe("old");
+    expect(formatAge(now + 3 * 86400, now)).toBe("at an unknown time");
+  });
 });
 
 describe("formatAge", () => {

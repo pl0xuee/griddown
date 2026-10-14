@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { forward as mgrsForward } from "mgrs";
 import { toast } from "./toast";
 import { saveFile } from "./save";

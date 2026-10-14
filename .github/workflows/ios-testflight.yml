@@ -16,6 +16,11 @@ on:
   push:
     tags: ["v*"]
 
+# Read-only. The upload goes to App Store Connect with its own key; nothing
+# here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   # An upload is the least reversible thing here: it burns a build number and
   # pings every tester. Both suites must pass first.
@@ -59,19 +64,25 @@ jobs:
     needs: [tests, secrets-present]
     runs-on: macos-latest
 
+    # Every action here is pinned to a full commit SHA rather than a tag. This
+    # job writes the App Store Connect key to disk and holds the signing
+    # certificate, and third-party post-steps (rust-cache's save) run after
+    # both are in place; a tag can be moved to new code by whoever controls
+    # the action's repo. Bump deliberately, by SHA, with the version beside it.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable, 2026-10
         with:
+          toolchain: stable
           targets: aarch64-apple-ios
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: src-tauri
 
@@ -181,7 +192,7 @@ jobs:
       # rejects the build, the .ipa is the thing worth inspecting.
       - name: Keep the .ipa
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: griddown-ios
           path: src-tauri/gen/apple/build/**/*.ipa

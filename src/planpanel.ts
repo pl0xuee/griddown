@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { getVersion } from "@tauri-apps/api/app";
 import {
   currentMarks,
@@ -180,6 +180,24 @@ function findPlan(id: string | null): Plan | undefined {
 
 function replacePlan(next: Plan) {
   plans = plans.map((p) => (p.id === next.id ? next : p));
+}
+
+/**
+ * Change a plan as it is NOW, not as it was when the handler started.
+ *
+ * Every edit that waits on a dialog first must go through this. The handlers
+ * capture `p` when the button is pressed, and a route rebuild (seconds, and
+ * deliberately not blocking) can save a new line and new via flags while the
+ * prompt is still open; `replacePlan({ ...p, … })` afterwards wrote the old
+ * route straight back over it, after the user had been told it had changed.
+ * Returns the updated plan, or undefined if it was deleted in the meantime.
+ */
+function updatePlan(id: string, f: (cur: Plan) => Plan): Plan | undefined {
+  const cur = findPlan(id);
+  if (!cur) return undefined;
+  const next = f(cur);
+  replacePlan(next);
+  return next;
 }
 
 // --- Map drawing -------------------------------------------------------------
@@ -700,7 +718,7 @@ async function saveStopAtCrosshair(p: Plan) {
     lng: c.lng,
     kind,
   };
-  replacePlan({ ...p, stops: p.stops.concat(stop) });
+  if (!updatePlan(p.id, (cur) => ({ ...cur, stops: cur.stops.concat(stop) }))) return;
   await persist();
   // Back to the plan, so you can see what you just added to it. Not revealPlan:
   // adding a stop must not clear a route you still have drawn.
@@ -881,6 +899,12 @@ async function editPerson(id: string | null) {
   const existing = id ? roster.find((x) => x.id === id) : undefined;
   const ask = (q: string, value?: string, placeholder?: string) =>
     promptAction(q, { value: value ?? "", placeholder });
+  // Cancel, Escape and a tap on the backdrop all answer null, and null means
+  // "leave it", not "clear it". Treating it as empty deleted the field: fixing
+  // someone's phone number and tapping outside the Allergies prompt erased
+  // "penicillin" and saved that.
+  const keep = (answer: string | null, was?: string) =>
+    (answer ?? was ?? "").trim() || undefined;
 
   const name = await ask("Name", existing?.name, "Sam");
   if (!name?.trim()) return;
@@ -894,12 +918,12 @@ async function editPerson(id: string | null) {
   const person: Person = {
     id: existing?.id ?? rid(),
     name: name.trim(),
-    role: (role ?? "").trim() || undefined,
-    blood: (blood ?? "").trim() || undefined,
-    allergies: (allergies ?? "").trim() || undefined,
-    meds: (meds ?? "").trim() || undefined,
-    conditions: (conditions ?? "").trim() || undefined,
-    contact: (contact ?? "").trim() || undefined,
+    role: keep(role, existing?.role),
+    blood: keep(blood, existing?.blood),
+    allergies: keep(allergies, existing?.allergies),
+    meds: keep(meds, existing?.meds),
+    conditions: keep(conditions, existing?.conditions),
+    contact: keep(contact, existing?.contact),
     t: existing?.t ?? Date.now(),
   };
   roster = existing
@@ -972,9 +996,14 @@ export async function saveRouteToPlan(h: {
     appVersion,
     now: Date.now(),
   });
-  replacePlan({ ...target, routes: target.routes.concat(r) });
+  // The plan as it is now: `target` was picked before the name prompt.
+  const saved = updatePlan(target.id, (cur) => ({ ...cur, routes: cur.routes.concat(r) }));
+  if (!saved) {
+    toast("That plan was deleted, so the route wasn't saved.", "error");
+    return;
+  }
   await persist();
-  toast(`Saved to "${target.name}".`, "success");
+  toast(`Saved to "${saved.name}".`, "success");
   revealPlan(target.id);
 }
 
@@ -1159,7 +1188,11 @@ function onBodyClick(e: MouseEvent) {
       const name = await promptAction("Rename this plan", { value: p.name });
       if (!name?.trim()) return;
       const dest = await promptAction("Where does it end up?", { value: p.destination });
-      replacePlan({ ...p, name: name.trim(), destination: (dest ?? p.destination).trim() });
+      updatePlan(p.id, (cur) => ({
+        ...cur,
+        name: name.trim(),
+        destination: (dest ?? cur.destination).trim(),
+      }));
       await persist();
       render();
     })();
@@ -1206,7 +1239,7 @@ function onBodyClick(e: MouseEvent) {
         placeholder: "Not at the trailhead by 18:00 → go on to the cabin",
       });
       if (text == null) return;
-      replacePlan({ ...p, rally: text.trim() || undefined });
+      updatePlan(p.id, (cur) => ({ ...cur, rally: text.trim() || undefined }));
       await persist();
       render();
     })();
@@ -1218,7 +1251,7 @@ function onBodyClick(e: MouseEvent) {
         placeholder: "Power out more than 72 hours",
       });
       if (!text?.trim()) return;
-      replacePlan({ ...p, triggers: p.triggers.concat(text.trim()) });
+      updatePlan(p.id, (cur) => ({ ...cur, triggers: cur.triggers.concat(text.trim()) }));
       await persist();
       render();
     })();
@@ -1228,7 +1261,7 @@ function onBodyClick(e: MouseEvent) {
     void (async () => {
       const text = await promptAction("Notes for this plan", { value: p.notes ?? "" });
       if (text == null) return;
-      replacePlan({ ...p, notes: text.trim() || undefined });
+      updatePlan(p.id, (cur) => ({ ...cur, notes: text.trim() || undefined }));
       await persist();
       render();
     })();
@@ -1250,7 +1283,10 @@ function onBodyClick(e: MouseEvent) {
       const r = p.routes.find((x) => x.id === delRoute);
       const ok = await confirmAction(`Delete the route "${r?.name ?? ""}"?`);
       if (!ok) return;
-      replacePlan({ ...p, routes: p.routes.filter((x) => x.id !== delRoute) });
+      updatePlan(p.id, (cur) => ({
+        ...cur,
+        routes: cur.routes.filter((x) => x.id !== delRoute),
+      }));
       await persist();
       render();
       if (shownId === p.id) drawPlan(findPlan(p.id)!);

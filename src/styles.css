@@ -17,7 +17,7 @@
       and the overprint.
 
    2. NO COMPUTED COLOUR. `color-mix()`, relative colour syntax and `oklch()`
-      are all Safari 16.2+; this app targets iOS 14 (see main.ts:1847 and the
+      are all Safari 16.2+; this app targets iOS 15.4 (see main.ts:1847 and the
       vh/dvh note further down). Every token is a plain hex or rgba literal.
       If you need a variant, add a token — do not compute one.
 
@@ -224,6 +224,29 @@
   overflow-y: auto;
 }
 
+/* A panel used to appear in a single frame, which on a large screen reads as
+   the page being swapped out rather than a sheet laid over the map. A short
+   slide from the edge it is attached to says where it came from and where ×
+   will send it back. An animation rather than a transition, because .hidden is
+   display:none and a transition has nothing to start from; the animation runs
+   each time the panel is displayed. Short and decelerating so it is never in
+   the way of a hurried tap; off under reduced motion, like every other moving
+   thing in this sheet. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.panel {
+  animation: panel-in 0.16s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}
+
 .panel-head {
   flex: none;
   display: flex;
@@ -287,6 +310,20 @@ button {
 .search-hit,
 .lake-row {
   text-align: left;
+}
+
+/* Where keyboard focus is. Only the dialog buttons drew a ring, so tabbing
+   through the menu or a panel moved focus invisibly — on a desktop, with a
+   keyboard, the one way to know what Enter will press. :focus-visible, so a
+   tap or a click never draws it. Same ink and offset as .ask-btn, which is
+   where this was already right. */
+button:focus-visible,
+select:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--label);
+  outline-offset: 2px;
 }
 
 /* Bold is 600, because 600 is the heaviest weight this app actually ships.
@@ -962,6 +999,11 @@ body.placing-stop #route-recalc {
   font-size: 11px;
   line-height: 1.35;
   color: var(--type-quiet);
+  /* In the desktop column the line breaks once, and greedy wrapping left
+     "manual" alone on the second line. Balanced lines read as one caption.
+     Ignored where unsupported (before Safari 17.5), which just means the old
+     break — nothing to fall back from. */
+  text-wrap: balance;
 }
 .hud-grid--primary button {
   min-height: 42px;
@@ -2594,6 +2636,26 @@ body.kbd-open .ask-card {
 .hb-head:first-child {
   margin-top: 0;
 }
+/* A correction to the field manual (see chapterBodyHtml). Status colour, which
+   the chrome reserves for things that mean something — this does. The heading
+   and the paragraph under it share one rule down the left so they read as a
+   single callout, set apart from the manual text that follows. */
+.hb-warn-head,
+.hb-warn-body {
+  border-left: 3px solid var(--warn);
+  padding-left: 10px;
+}
+.hb-warn-head {
+  margin-bottom: 0;
+  padding-top: 6px;
+  color: var(--warn);
+}
+.hb-warn-body {
+  margin-top: 0;
+  padding-top: 4px;
+  padding-bottom: 6px;
+  color: var(--warn-soft);
+}
 /* What this guide is for, so a list of twenty-one titles can be scanned rather
    than opened one at a time.
    Indented to the same 12px as the title above and the body below. Without that
@@ -2682,9 +2744,10 @@ button {
 }
 
 
-/* Keep the welcome card usable on short screens. vh first, dvh second: dvh is
-   Safari 15.4 and this targets iOS 14, where an unrecognised unit throws out the
-   whole declaration — so the vh line has to be there to fall back to. */
+/* Keep the welcome card usable on short screens. vh first, dvh second: the vh
+   line dates from the iOS 14 floor, where dvh was an unrecognised unit that threw
+   out the whole declaration. dvh is Safari 15.4, the floor now, so it always
+   wins; the vh line is a harmless fallback for any engine that lacks it. */
 #welcome-card {
   max-height: calc(100vh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   max-height: calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -2985,6 +3048,18 @@ body .maplibregl-ctrl-bottom-left {
 body .maplibregl-ctrl-bottom-right {
   right: env(safe-area-inset-right);
 }
+/* On a desktop the menu is a column down the left edge that reaches the dock,
+   so the scale bars — anchored bottom-left — sat underneath it, and all that
+   showed was the sliver poking out past its rounded corner. Step them clear of
+   the menu while it is open (12px offset + its 252px width), and let them back
+   to the edge when it is collapsed to its pill. The phone layout solves the
+   same overlap vertically, lifting them above the sheet, so this is desktop
+   only. :not() with a single class is Safari 9 — safe for the iOS 15.4 floor. */
+@media (min-width: 701px) {
+  body:not(.menu-hidden) .maplibregl-ctrl-bottom-left {
+    left: calc(env(safe-area-inset-left) + 12px + 252px);
+  }
+}
 
 /* Scale bars, themed to match instead of the default white-on-nothing. */
 body .maplibregl-ctrl-scale {
@@ -3225,8 +3300,9 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .dec-mag-group {
   /* transform-origin as an attribute pair, not the CSS property: SVG
-     transform-origin on iOS 14 WebKit is unreliable, and main.ts sets the
-     rotation through the transform attribute for the same reason. */
+     transform-origin was unreliable on iOS 14 WebKit, and main.ts sets the
+     rotation through the transform attribute for the same reason. It still
+     works, so it stays. */
   transition: transform 0.25s ease;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4728,9 +4804,9 @@ body.battery.nightvis .maplibregl-ctrl {
 .hud-icon:active {
   transform: translateY(1px);
 }
-/* A fixed box for the glyph so every button is the same size regardless of what
-   sits in it — the moon is a full-colour emoji that otherwise renders larger
-   than the monochrome text glyphs and made that one button look bigger. */
+/* A fixed box for the icon so every button is the same size regardless of what
+   sits in it — and so the row does not jump when script swaps one icon for
+   another (sun for moon, night vision on and off). */
 .hud-icon-glyph {
   display: flex;
   align-items: center;
@@ -4738,6 +4814,13 @@ body.battery.nightvis .maplibregl-ctrl {
   height: 22px;
   font-size: 16px;
   line-height: 1;
+}
+/* The icons themselves are drawn (src/icons.ts) rather than typed, so they are
+   one size on every platform instead of whatever the fallback font made them. */
+.hud-icon-glyph svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 .hud-icon-label {
   font-size: 11px;
@@ -4814,8 +4897,8 @@ body.battery.nightvis .maplibregl-ctrl {
        Animating height reflowed the whole menu on every frame of a drag, which
        is what made it feel rough on the phone; a transform is composited and
        never touches layout. How much shows is how far it is pushed down.
-       vh first, dvh second: dvh is Safari 15.4 and this targets iOS 14, where
-       an unrecognised unit invalidates the whole declaration. */
+       vh first, dvh second: dvh is Safari 15.4, the app's floor, so it wins;
+       the vh line is the fallback from when the floor was iOS 14. */
     /* Fit the content, up to nearly the full screen. Was a fixed 88dvh, which
        left a tall translucent gap under the menu once the legend moved off it —
        the map and its controls showed through the empty space. Auto height ends
@@ -4986,8 +5069,9 @@ body.battery.nightvis .maplibregl-ctrl {
   }
 
   /* …and drop back down once the sheet is gone, or they would float above
-     nothing. Driven by a class on <body> rather than :has(), which needs
-     Safari 15.4 — this app still targets iOS 14. */
+     nothing. Driven by a class on <body> rather than :has(); :has() is
+     Safari 15.4, the floor now, but the class has never needed it (see
+     syncMenuHidden in main.ts). */
   body.menu-hidden #map-legend {
     bottom: calc(var(--dock-h) + var(--attrib-h));
   }

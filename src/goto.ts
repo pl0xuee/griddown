@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { toPoint as mgrsToPoint } from "mgrs";
 
 // Jump to a coordinate someone gives you — an MGRS grid ("18T VK 1234 5678")
@@ -51,9 +51,13 @@ export function parseCoord(raw: string): Coord | null {
   // <zone><band><two square letters><2n digits>. An ODD number of digits means
   // easting and northing disagree, which is a mis-transcription rather than a
   // coarser square — refuse it instead of splitting it somewhere arbitrary.
-  const m = flat.match(/^\d{1,2}[C-HJ-NP-X][A-HJ-NP-Z]{2}(\d*)$/);
+  const m = flat.match(/^(\d{1,2})[C-HJ-NP-X][A-HJ-NP-Z]{2}(\d*)$/);
   if (!m) return null;
-  const digits = m[1].length;
+  // UTM zones run 1–60. The mgrs library decodes zone 0 anyway, so "0TDK1234"
+  // — "10T…" with the 1 dropped — put a confident pin in the mid-Pacific.
+  const zone = parseInt(m[1], 10);
+  if (zone < 1 || zone > 60) return null;
+  const digits = m[2].length;
   if (digits % 2 !== 0 || digits > 10) return null;
   try {
     const pt = mgrsToPoint(flat);

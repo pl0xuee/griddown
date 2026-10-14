@@ -6,6 +6,120 @@ a release without one.
 
 Headings must be exactly `## vX.Y.Z` to be found.
 
+## v1.2.4
+
+A full review, and what it found.
+
+**The field manual told people to drink kerosene.** The handbook reproduces FM
+3-05.70, and some of that manual is decades out of date in ways that hurt
+people: kerosene, saltwater and tobacco as dewormers, "limit fluids" for
+diarrhoea, cutting and sucking a snakebite, releasing a tourniquet every ten
+minutes. Worse, extraction had flattened two of its tables, so the snakebite
+"Do not" list now read "Give morphine or other CNS depressors" and the frostbite
+"Don't" column sat under "Do" — "Rub injury with snow". The tables are rebuilt,
+and every passage that current guidance overturns now has a warning in front of
+it saying what to do instead. Potassium permanganate, elderberry and oak got the
+same treatment.
+
+**The bleach dose for 8.25% was half what it should be.** The quick card said
+one drop per litre; EPA says two, the same as for 5–6%. Modern bleach is mostly
+8.25%, so this was the common case.
+
+**Cancelling an edit erased what you were editing.** Tapping outside the
+"Allergies" prompt while fixing someone's phone number deleted their
+allergies; cancelling a kit item's unit or expiry deleted those. Cancel now
+leaves a field as it was.
+
+**A restore could report success and save nothing.** When the marks file
+couldn't be read — the one situation where the app tells you to restore — the
+restore put your pins on screen, said "Backup restored.", and then failed to
+write them. It now saves first and only then says so. A failed read also stays
+failed until a restore or restart, rather than being cleared by a later read
+while panels still held empty copies that their next save would write over
+everything. A marks file damaged by a crash now falls back to the last good copy
+instead of locking the app — and the damaged file is kept beside it as
+`marks.damaged-….json` rather than saved over, since it is one change newer.
+Both copies are flushed to disk before they are renamed into place.
+
+**Routes were sometimes not the shortest.** The route search's priority queue
+changed an entry's priority without moving it, so occasional trips came back up
+to 14% longer than the best road. A destination right next to the road end you
+were already at reported "no route". A route still being computed when you
+asked for another, or pressed Clear, could finish afterwards and be labelled
+with the wrong destination or undo the Clear.
+
+**"Days of food" was multiplied by the household.** A three-day go bag for three
+people said nine days. It is now divided by the people it feeds, the way water
+already was. A four-person go bag also no longer packs four stoves.
+
+**Rotating a phone to landscape left the menu dead.** The parked sheet kept
+`inert` when the window crossed into the desktop layout, so nothing in the menu
+answered taps until you turned the phone back.
+
+**Teammates' dots stopped ageing while the mesh panel was closed**, so a radio
+that had gone quiet stayed green. Distances to teammates were measured from the
+middle of the map rather than from you, and a radio whose clock ran fast showed
+as live forever.
+
+**Deleting a state mid-download.** Delete stayed available while terrain or
+forest roads were downloading, and the download carried on writing into the
+deleted pack, then reported "terrain ready". It is now refused until the
+download ends. Terrain with failed tiles no longer marks itself complete, so
+"Finish terrain" is offered. Exported packs are written under a temporary name
+until complete, and import refuses a truncated pack instead of replacing a good
+one with it.
+
+Also: Camp check says when it could only search what is on screen instead of
+claiming there is no water within two miles; a GPX export can no longer be
+broken or injected into by a malformed backup; dialogs keep keyboard focus and
+only the top one answers Enter; expiry dates are checked; ramps are no longer
+suggested in the West; a national preserve no longer says hunting is
+forbidden; and the magnetic model is no longer applied past its 2030 expiry.
+
+**Looks.** The screen-mode icons are drawn rather than typed. The day/night sun
+was a full-colour emoji on Linux and the night-vision half-moon was a speck;
+they are now one size and weight everywhere and go red under night vision with
+everything else. The Sun & moon icon draws the lit side of tonight's moon, not
+just how much of it there is. The map's scale bars are no longer hidden behind
+the menu on a desktop; panels slide in from the edge; keyboard focus is visible;
+and the overview is called "US overview" instead of repeating the app's name
+under its own title.
+
+**Corrections to the manual now look like corrections.** Each warning in front
+of an outdated passage was set as one more section heading, in a chapter full of
+them. It is now a callout in the warning colour, with what to do instead beneath
+it, so it is read before the passage it overrides. The snakebite aftercare got
+two more: no heat on the bite at any stage, no breaking the blisters, and water
+by mouth only to someone awake enough to swallow — never forced.
+
+**Plants know where they grow in every state, not eighteen.** "Recorded here"
+came from USDA's per-state lists, which exist for only 18 states and are thin in
+some of those — Pennsylvania's held 77 species, so ramps, the plant the state is
+known for, showed as recorded in North Dakota and Oklahoma and nowhere else. The
+ranges now come from USDA's per-species distribution, which covers all fifty
+states and DC: ramps in thirty eastern states, water hemlock in every state but
+Hawaii. Fungi still have no range, because USDA does not hold them.
+
+**Seasonal forest roads say when they are open.** Get there's warning read the
+dates for cars, high-clearance vehicles and ATVs only, so a seasonal motorcycle
+or OHV trail came back as "Seasonal: 123" with no dates at all. It now finds the
+season from whichever vehicle class has one.
+
+**iOS 15.4 or later is now required.** iOS 14 is no longer supported. That is
+what let the map engine move to MapLibre 6, which needs WebGL2 — something iOS
+14 never had — and which closes a security advisory in the code MapLibre uses to
+clean up attribution text. 15.4 rather than 15.0 because MapLibre 6 relies on
+JavaScript that arrived in 15.4. Every iPhone that ran iOS 15 can update to
+15.8, so this drops no hardware that iOS 15 supported.
+
+**Under the hood.** Built on Tauri 2.12 and MapLibre GL JS 6. The map's worker
+is now bundled with the app and transpiled for the oldest supported WebKit, so
+nothing reaches a phone in a form it cannot parse. The release workflow
+writes the auto-update manifest once, after both platforms have built, instead
+of letting the Linux and Windows jobs race to write it — and refuses to publish
+if either platform is missing from it. Every action that handles the signing key
+is pinned to an exact commit.
+
 ## v1.2.3
 
 **A backup you can still restore after deleting the app.** On iPhone, "Back up

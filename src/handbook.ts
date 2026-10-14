@@ -24,7 +24,7 @@ const QUICK: Section[] = [
       "Find it: flowing streams, springs, rain, dew, snow (melt it first).",
       "Prefer clear, moving water. Avoid stagnant water or water near dead animals.",
       "<b>Boil</b> to purify: a rolling boil for 1 minute (3 minutes above ~2,000 m / 6,500 ft).",
-      "No fire? Filter, then chemical treatment. Unscented bleach: <b>2 drops per litre at 5–6%</b>, 1 drop at 8.25% — check the bottle, they are not the same. Wait 30 minutes, double it if the water is cold or cloudy.",
+      "No fire? Filter, then chemical treatment. Unscented bleach: <b>2 drops per litre</b> at either 5–6% or 8.25% (per gallon: 8 drops at 6%, 6 at 8.25%). Wait 30 minutes, double it if the water is cold or cloudy.",
       "Chlorine does not kill <b>cryptosporidium</b>. Boiling and a filter rated for cysts do. If the water came off farm or beaver ground, boil it or use chlorine dioxide and give it 4 hours.",
       "Drink when thirsty; dark urine means drink more.",
     ],
@@ -122,13 +122,25 @@ function textOf(html: string): string {
  * the heading form a 700-word guide arrives as an undifferentiated wall.
  */
 function chapterBodyHtml(text: string): string {
+  // A heading that starts with ⚠ marks a passage of the 2002 manual that current
+  // guidance overturns (kerosene for worms, cutting a snakebite), and the
+  // paragraph under it says what to do instead. Set as an ordinary heading it
+  // read as one more section title in a chapter of them; the pair is drawn as
+  // one callout so the correction is seen before the passage it corrects.
+  let warnNext = false;
   return text
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => {
+      const warnBody = warnNext;
+      warnNext = false;
       if (l.startsWith("• ")) return `<div class="hb-bullet">• ${esc(l.slice(2))}</div>`;
+      if (l.startsWith("§ ⚠")) {
+        warnNext = true;
+        return `<div class="hb-head hb-warn-head">${esc(l.slice(2))}</div>`;
+      }
       if (l.startsWith("§ ")) return `<div class="hb-head">${esc(l.slice(2))}</div>`;
-      return `<p>${esc(l)}</p>`;
+      return warnBody ? `<p class="hb-warn-body">${esc(l)}</p>` : `<p>${esc(l)}</p>`;
     })
     .join("");
 }

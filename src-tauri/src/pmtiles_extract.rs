@@ -1083,10 +1083,18 @@ pub fn extract(
     // needs ascending tile ids and a whole state cannot be buffered to sort
     // afterwards. Fetch order is free to be chaotic, write order is not.
     for window in windows_by_bytes(&batches) {
+        // Checked, because both halves come straight out of the source
+        // archive: a hostile or corrupt directory could otherwise wrap the sum
+        // in release (and read the wrong bytes) or panic in debug.
         let ranges: Vec<(u64, u64)> = window
             .iter()
-            .map(|b| (h.tile_data_offset + b.offset, b.length))
-            .collect();
+            .map(|b| {
+                h.tile_data_offset
+                    .checked_add(b.offset)
+                    .map(|o| (o, b.length))
+                    .ok_or_else(|| "tile offset overflows the archive".to_string())
+            })
+            .collect::<Result<_, _>>()?;
         let blobs = src.read_ranges(&ranges)?;
         // zip() stops at the shorter side, so a source returning fewer blobs
         // than it was asked for would drop tiles from the pack without a word.

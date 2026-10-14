@@ -96,7 +96,10 @@ export function classify(kind: string): LandClass | null {
 export function designationOf(name: string): Designation | null {
   const n = (name || "").toLowerCase();
   if (!n) return null;
-  if (/\bwilderness\b/.test(n)) return "wilderness";
+  // "Wilderness State Park" (Michigan) is a state park with the word in its
+  // name, not designated wilderness — it allows cars, bikes and campgrounds,
+  // and reporting the no-wheels rule there sends people the wrong way.
+  if (/\bwilderness\b/.test(n) && !/\bwilderness state park\b/.test(n)) return "wilderness";
   if (/national wildlife refuge|\bwildlife refuge\b|\bwildlife area\b/.test(n)) return "wildlife_refuge";
   if (/national forest|\bnational grassland\b/.test(n)) return "national_forest";
   // NPS runs plenty of units that are not called "National Park" — historical
@@ -394,6 +397,19 @@ const BY_CLASS: Record<LandClass, Profile> = {
  * @param kind the landuse polygon's `kind` — all the polygon itself carries
  * @param name the unit name recovered from the `pois` layer, when there is one
  */
+const NATIONAL_PRESERVE: Profile = {
+  ...BY_DESIGNATION.national_park,
+  title: "National preserve",
+  rules: BY_DESIGNATION.national_park.rules.map((x) =>
+    x.label === "Hunt" ? r("Hunt", "Often, in season", null) : x
+  ),
+  notes: [
+    "Camping is confined to designated sites or permitted zones.",
+    "Collecting plants, wood and antlers is prohibited.",
+    "Unlike a national park, hunting and trapping are generally allowed under state law — check the preserve's own rules and the state season first.",
+  ],
+};
+
 export function landInfo(kind: string, name = ""): LandInfo | null {
   const cls = classify(kind);
   if (!cls) return null;
@@ -401,7 +417,12 @@ export function landInfo(kind: string, name = ""): LandInfo | null {
 
   // Military is decided by the polygon and never softened by a friendly name.
   const desig = cls === "military" ? null : designationOf(clean);
-  const p = desig ? BY_DESIGNATION[desig] : BY_CLASS[cls];
+  let p = desig ? BY_DESIGNATION[desig] : BY_CLASS[cls];
+  // NPS runs preserves under park rules for everything except hunting, which
+  // most of them were created specifically to keep allowing. Reporting "Hunt:
+  // No" there is wrong in the direction that matters less, but it is still
+  // wrong, so a preserve gets its own hunting line and the rest stays.
+  if (desig === "national_park" && /\bnational preserve\b/i.test(clean)) p = NATIONAL_PRESERVE;
 
   return {
     title: p.title,

@@ -10,6 +10,7 @@ import {
   type ExpiryState,
   type Kit,
   type KitItem,
+  isExpiryDate,
 } from "./kit";
 import { KIT_TEMPLATES } from "./kitdata";
 import { chooseAction, confirmAction, promptAction } from "./dialog";
@@ -61,6 +62,17 @@ function findKit(id: string | null): Kit | undefined {
 
 function replaceKit(next: Kit) {
   kits = kits.map((k) => (k.id === next.id ? next : k));
+}
+
+/** Change a kit as it is NOW. Handlers capture `k` when the button is pressed
+ *  and then wait on a dialog, during which a resize from the roster or a
+ *  restore can replace it — writing `{ ...k }` afterwards would put the old
+ *  one back. Returns false if the kit is gone. */
+function updateKit(id: string, f: (cur: Kit) => Kit): boolean {
+  const cur = findKit(id);
+  if (!cur) return false;
+  replaceKit(f(cur));
+  return true;
 }
 
 async function persist(): Promise<void> {
@@ -207,7 +219,13 @@ function renderDetail(k: Kit) {
                 )} days</b> for ${n} at ${WATER_L_PER_DAY} L each per day.</div>`
               : ""
           }
-          ${cov.foodDays != null ? `<div><b>${cov.foodDays} days</b> of food stated.</div>` : ""}
+          ${
+            cov.foodDays != null
+              ? `<div><b>${+cov.foodDays.toFixed(1)} days</b> of food stated, for ${n} ${
+                  n === 1 ? "person" : "people"
+                }.</div>`
+              : ""
+          }
         </div>`
       : `<div class="kt-fine">Give water items a quantity in <b>L</b>, or food in
          <b>days</b>, and this works out how long you'd last. ${n} ${
@@ -322,15 +340,31 @@ async function editItem(k: Kit, itemId: string) {
     value: item.expires ?? "",
     placeholder: "leave blank for none",
   });
+  // Cancelling a pre-filled prompt keeps what was there. It used to clear it:
+  // backing out of "Unit" deleted the "L" that makes water count, and backing
+  // out of the date deleted the date.
+  const unitV = (unit ?? item.unit ?? "").trim() || undefined;
+  const expV = (expires ?? item.expires ?? "").trim() || undefined;
+  // A date the kit can't read is treated as none — so "03/2027" used to be
+  // saved, vanish from the row, and never come up for rotation. Say so now.
+  // Only for a date just typed: one saved before this check, kept by a
+  // cancelled prompt, would otherwise make the item impossible to edit at all.
+  if (expires != null && expV && !isExpiryDate(expV)) {
+    toast(`"${expV}" isn't a date this can track — use YYYY-MM-DD, e.g. 2027-03-01.`, "error", 7000);
+    return;
+  }
   const n = Number(qty.trim());
-  replaceKit(
-    mapItem(k, itemId, (i) => ({
-      ...i,
-      qty: qty.trim() && Number.isFinite(n) ? n : undefined,
-      unit: (unit ?? "").trim() || undefined,
-      expires: (expires ?? "").trim() || undefined,
-    }))
-  );
+  if (
+    !updateKit(k.id, (cur) =>
+      mapItem(cur, itemId, (i) => ({
+        ...i,
+        qty: qty.trim() && Number.isFinite(n) ? n : undefined,
+        unit: unitV,
+        expires: expV,
+      }))
+    )
+  )
+    return;
   await persist();
   render();
 }
@@ -347,12 +381,17 @@ async function addItem(k: Kit) {
     }))
   );
   if (title == null) return;
-  const sections = k.sections.map((s) =>
-    s.title === title
-      ? { ...s, items: s.items.concat({ id: rid(), name: name.trim(), have: false }) }
-      : s
-  );
-  replaceKit({ ...k, sections });
+  if (
+    !updateKit(k.id, (cur) => ({
+      ...cur,
+      sections: cur.sections.map((s) =>
+        s.title === title
+          ? { ...s, items: s.items.concat({ id: rid(), name: name.trim(), have: false }) }
+          : s
+      ),
+    }))
+  )
+    return;
   await persist();
   render();
 }
@@ -391,7 +430,10 @@ function onClick(e: MouseEvent) {
     void (async () => {
       const title = await promptAction("Name the section", { placeholder: "Dog" });
       if (!title?.trim()) return;
-      replaceKit({ ...k, sections: k.sections.concat({ title: title.trim(), items: [] }) });
+      updateKit(k.id, (cur) => ({
+        ...cur,
+        sections: cur.sections.concat({ title: title.trim(), items: [] }),
+      }));
       await persist();
       render();
     })();
@@ -401,7 +443,7 @@ function onClick(e: MouseEvent) {
     void (async () => {
       const name = await promptAction("Rename this checklist", { value: k.name });
       if (!name?.trim()) return;
-      replaceKit({ ...k, name: name.trim() });
+      updateKit(k.id, (cur) => ({ ...cur, name: name.trim() }));
       await persist();
       render();
     })();

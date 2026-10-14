@@ -12,11 +12,16 @@ on:
   push:
     tags: ["v*"]
 
-# The default GITHUB_TOKEN is read-only, so publishing a release fails with
-# "Resource not accessible by integration". Manual runs never noticed, because
-# they don't create a release — only tag runs do.
+# Read-only by default, and write granted per job to exactly the two that touch
+# the release (build creates it and uploads to it; publish flips it). This was a
+# workflow-wide `contents: write`, which handed a write token to the test job
+# too — and with it to every `npm ci` install script in the dependency tree.
+#
+# Without write on those two, publishing fails with "Resource not accessible by
+# integration". Manual runs never noticed, because only tag runs create a
+# release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Both suites must pass before anything is built, and — because a tag run
@@ -25,9 +30,13 @@ jobs:
   # produced a red X next to a release that had already gone out.
   tests:
     uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
 
   build:
     needs: tests
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +53,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Release notes come from CHANGELOG.md, and a tagged build fails without
       # them. v0.1.5 shipped with a completely empty release body — the page was
@@ -81,11 +90,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "release notes: $(printf '%s' "$body" | wc -l) lines"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned to a commit of the `stable` branch. This action reads the
+      # toolchain from the ref it was called with, so once the ref is a SHA the
+      # toolchain has to be named explicitly or the step fails.
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable, 2026-10
+        with:
+          toolchain: stable
 
       - name: Install Linux system dependencies
         if: startsWith(matrix.platform, 'ubuntu')
@@ -105,9 +119,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Every action in this job is pinned to a full commit SHA, not a tag. The
+      # job holds a write token and the updater signing key — the key every
+      # installed copy trusts for auto-updates — and a tag is mutable: whoever
+      # controls the action's repo can move `v0` to new code and it would run
+      # here with both. Bump these deliberately, by SHA, with the version beside.
       - name: Build the app
         id: tauri
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signs the updater artifacts. Without these the build still succeeds
@@ -160,9 +179,17 @@ jobs:
           npx tauri signer sign "src-tauri/target/release/bundle/appimage/$APP"
           echo "APPIMAGE_NAME=$APP" >> "$GITHUB_ENV"
 
-      # tauri-action already uploaded the pre-fix AppImage (and a latest.json
-      # naming its old signature) when this run is for a tag. Replace both, or
-      # every Linux user downloads the broken one and no update verifies.
+      # tauri-action already uploaded the pre-fix AppImage when this run is for a
+      # tag. Replace it and its signature, or every Linux user downloads the
+      # broken one.
+      #
+      # latest.json is NOT touched here any more. This step used to download
+      # it, patch the Linux signature and upload it back — while the Windows leg
+      # of the matrix was writing the same file through tauri-action. Whichever
+      # upload landed second won: either the Windows entry vanished, or the
+      # Linux entry went back to the signature of the AppImage just replaced,
+      # and every Linux auto-update then failed verification. The manifest is
+      # now patched once, in `publish`, after both legs have finished.
       - name: Replace the released AppImage with the fixed one
         if: startsWith(matrix.platform, 'ubuntu') && github.ref_type == 'tag'
         env:
@@ -172,22 +199,13 @@ jobs:
           D=src-tauri/target/release/bundle/appimage
           gh release upload "${{ github.ref_name }}" \
             "$D/$APPIMAGE_NAME" "$D/$APPIMAGE_NAME.sig" --clobber
-          NEWSIG=$(cat "$D/$APPIMAGE_NAME.sig")
-          gh release download "${{ github.ref_name }}" -p latest.json -D /tmp --clobber
-          jq --arg sig "$NEWSIG" '.platforms |= with_entries(
-                if (.key | startswith("linux-"))
-                   and ((.value.url // "") | ascii_downcase | test("appimage"))
-                then .value.signature = $sig else . end)' \
-            /tmp/latest.json > /tmp/latest.fixed.json
-          mv /tmp/latest.fixed.json /tmp/latest.json
-          gh release upload "${{ github.ref_name }}" /tmp/latest.json --clobber
 
       # tauri-action only publishes installers when run on a tag. Manual runs
       # built them and threw them away, which made "test the real build" a
       # dead end — upload them so any run produces something downloadable.
       - name: Upload installers
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: griddown-${{ matrix.triple }}
           retention-days: 14
@@ -204,23 +222,71 @@ jobs:
   # platform has finished.
   #
   # tauri-action creates the release as a draft on purpose: the Linux job
-  # repackages and re-signs the AppImage *after* the release exists, and rewrites
-  # latest.json to match. A release published up front would expose the broken
-  # AppImage — the one that cannot initialise EGL on a current distro — and an
-  # updater manifest whose signature no longer matched the file.
+  # repackages and re-signs the AppImage *after* the release exists. A release
+  # published up front would expose the broken AppImage — the one that cannot
+  # initialise EGL on a current distro — and an updater manifest whose signature
+  # no longer matched the file.
   #
   # This job keeps that guarantee while removing the manual step it used to cost:
   # `needs: build` waits for the whole matrix, so by the time it runs, every
-  # installer is uploaded and the AppImage swap is done.
+  # installer is uploaded and the AppImage swap is done — which also makes it the
+  # one place latest.json can be patched without another job writing it at the
+  # same time.
   publish:
     needs: build
     # Only tag runs create a release at all; a manual run has nothing to publish.
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # The signature comes from the release itself, not from an artifact: the
+      # Linux job uploaded the re-signed AppImage's .sig with --clobber, so what
+      # is attached now is exactly what users will download and verify against.
+      - name: Point latest.json at the re-signed AppImage
+        run: |
+          set -euo pipefail
+          tag="${{ github.ref_name }}"
+          work=$(mktemp -d)
+
+          gh release download "$tag" -p '*.AppImage.sig' -D "$work/sig"
+          n=$(ls "$work/sig" | wc -l)
+          if [ "$n" -ne 1 ]; then
+            echo "::error::expected one AppImage signature on $tag, found $n"
+            exit 1
+          fi
+          newsig=$(cat "$work"/sig/*)
+
+          gh release download "$tag" -p latest.json -D "$work"
+          jq --arg sig "$newsig" '.platforms |= with_entries(
+                if (.key | startswith("linux-"))
+                   and ((.value.url // "") | ascii_downcase | test("appimage"))
+                then .value.signature = $sig else . end)' \
+            "$work/latest.json" > "$work/latest.fixed.json"
+
+          # Both legs write this file through tauri-action, which merges on
+          # upload; a merge that lost a platform would leave those users with no
+          # update and nothing failing. Refuse to publish rather than find out
+          # from a user. The Linux entry must also now carry the new signature —
+          # if no key matched, the rewrite above silently did nothing.
+          jq -e --arg sig "$newsig" '
+              (.platforms | keys | any(startswith("windows-")))
+              and (.platforms | to_entries | any(
+                    (.key | startswith("linux-")) and .value.signature == $sig))' \
+            "$work/latest.fixed.json" >/dev/null || {
+            echo "::error::latest.json is missing a platform or the re-signed AppImage — not publishing"
+            jq '.platforms | keys' "$work/latest.fixed.json"
+            exit 1
+          }
+
+          # The asset name is the file's basename, so it has to be latest.json.
+          mkdir "$work/up"
+          mv "$work/latest.fixed.json" "$work/up/latest.json"
+          gh release upload "$tag" "$work/up/latest.json" --clobber
+
       - name: Publish the release
         run: |
           set -euo pipefail

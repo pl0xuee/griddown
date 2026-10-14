@@ -117,10 +117,10 @@ describe("plantsForState", () => {
   });
 
   it("NEVER hides a plant that is unrecorded in this state", () => {
-    // The reason this matters: USDA's per-state export returns 44 species for
-    // Minnesota and 77 for Pennsylvania. Absence from it is not evidence of
-    // absence, and filtering on it would drop water hemlock from the list of
-    // somebody standing next to water hemlock.
+    // The reason this matters: USDA's ranges record where specimens were
+    // documented, not where a plant is absent — the first source had 77 species
+    // for all of Pennsylvania. Filtering on absence would drop water hemlock
+    // from the list of somebody standing next to water hemlock.
     expect(symbols("OR")).toContain("CIMA2");
     expect(plantsForState(withRanges, "OR").find((r) => r.plant.symbol === "CIMA2")!.recordedHere)
       .toBe(false);
@@ -184,5 +184,36 @@ describe("matchCommonName", () => {
     for (const t of ["Acorns (leach first)", "Pine nuts", "Gleaned grain & corn", "", "   "]) {
       expect([t, matchCommonName(data, t)]).toEqual([t, null]);
     }
+  });
+});
+
+/** The shipped output, as the app reads it. */
+describe("the shipped ranges", () => {
+  const shipped: PlantData = JSON.parse(readFileSync("public/plants.json", "utf8"));
+  const range = (sym: string) => bySymbol(shipped, sym)!.states;
+
+  it("cover every state the map packs do", () => {
+    expect(shipped.distributionStates).toHaveLength(51);
+    expect(shipped.distributionStates).toEqual(expect.arrayContaining(["DC", "AK", "HI", "PA", "WV"]));
+  });
+
+  it("put ramps in the eastern woods and nowhere in the West", () => {
+    // Genus matching once made every western onion count as ramps, and the
+    // patchy per-state export then left them out of the states they define.
+    // Calling a food plant present where its lookalikes grow is the dangerous
+    // direction, so this is pinned both ways.
+    expect(range("ALTR3")).toEqual(expect.arrayContaining(["NY", "PA", "WV", "MI", "OH"]));
+    for (const west of ["WA", "OR", "CA", "ID", "NV", "MT", "UT", "AZ", "NM", "CO"]) {
+      expect(range("ALTR3")).not.toContain(west);
+    }
+  });
+
+  it("record the killers where they grow, at genus level", () => {
+    expect(range("CIMA2").length).toBeGreaterThanOrEqual(45);
+    expect(range("ZIGAD")).toEqual(expect.arrayContaining(["OR", "WA", "CA", "MT"]));
+  });
+
+  it("leave the fungi with no range rather than an invented one", () => {
+    for (const sym of ["AMANI", "GYRES", "MORCH", "AGARI", "CALVA"]) expect(range(sym)).toEqual([]);
   });
 });

@@ -76,23 +76,77 @@ fn marks_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("marks.json"))
 }
 
+/// Whether a marks file holds something the frontend can actually parse.
+///
+/// "Non-empty" is not the same thing. A power cut after a rename whose data
+/// never reached the disk can leave a file of the right length full of NULs —
+/// valid UTF-8, untouched by `trim()`, and not JSON. Returning that as the
+/// marks makes the frontend refuse every write and tell the user to restore a
+/// backup, while a perfectly good marks.bak sits right beside it unread.
+fn marks_parse(s: &str) -> bool {
+    !s.trim().is_empty() && serde_json::from_str::<serde_json::Value>(s).is_ok()
+}
+
+/// Copy a marks file that failed to parse to `marks.damaged-<unix secs>.json`
+/// beside it, unless there is nothing in it worth keeping (blank or all NULs —
+/// the shape a power cut leaves). Best effort: failing to copy must not stop
+/// the backup being read, or a damaged disk would also lock the user out.
+fn preserve_damaged(p: &std::path::Path, contents: &str) {
+    if !contents.bytes().any(|c| c != 0 && !c.is_ascii_whitespace()) {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let aside = p.with_file_name(format!("marks.damaged-{secs}.json"));
+    if let Err(e) = std::fs::write(&aside, contents) {
+        eprintln!("[griddown] could not keep the damaged marks file: {e}");
+    }
+}
+
+// read_marks and write_marks are deliberately NOT async. Tauri 2 runs sync
+// commands one at a time on the main thread, so a read issued after a write
+// always sees it — and store.ts's stale-read guard (writeGen) relies on that
+// ordering. If the fsyncs in write_marks ever push these to async, put a Mutex
+// around the marks IO first, or a read can overtake a write and be accepted.
 #[tauri::command]
 fn read_marks(app: AppHandle) -> Result<String, String> {
-    let p = marks_path(&app)?;
-    match std::fs::read_to_string(&p) {
+    read_marks_at(&marks_path(&app)?)
+}
+
+fn read_marks_at(p: &std::path::Path) -> Result<String, String> {
+    let bak = || std::fs::read_to_string(p.with_extension("bak"));
+    match std::fs::read_to_string(p) {
+        Ok(s) if marks_parse(&s) => Ok(s),
         // A file that exists but holds nothing is NOT a first run. A crash or a
         // dead battery just after the rename below can leave exactly that, and
         // reading it as "no marks yet" is the worst possible answer: the caller
         // renders an empty app, the user drops one pin, and the save that
         // follows copies the empty file straight over the .bak. Both copies of
         // the one thing that cannot be regenerated, gone, in two taps.
-        Ok(s) if s.trim().is_empty() => match std::fs::read_to_string(p.with_extension("bak")) {
-            Ok(b) if !b.trim().is_empty() => Ok(b),
+        //
+        // The same goes for a file that is there but is not JSON: prefer the
+        // previous good copy whenever it parses.
+        Ok(s) => match bak() {
+            Ok(b) if marks_parse(&b) => {
+                // The backup is one save older than the damaged file, and the
+                // next save renames straight over marks.json — so whatever is
+                // still recoverable in it (one bad byte leaves the rest of the
+                // JSON intact) would be gone for good. Set it aside first.
+                preserve_damaged(p, &s);
+                Ok(b)
+            }
             // No usable backup either. If the file is genuinely zero bytes we
             // cannot tell "never written" from "lost", so refuse rather than
-            // guess — marksUnreadable() then blocks every write.
+            // guess — marksUnreadable() then blocks every write. Anything else
+            // goes up as-is: the frontend fails to parse it and blocks writes,
+            // which keeps the damaged file on disk for someone to recover.
             _ => {
-                if std::fs::metadata(&p).map(|m| m.len() == 0).unwrap_or(false) {
+                // Blank, not just zero-length: a file of spaces and newlines
+                // reaches the frontend as "" and reads as a first run, which
+                // is the case this branch exists to refuse.
+                if s.trim().is_empty() {
                     Err("your saved marks are empty and the backup is too — \
                          restart the app before adding anything, and restore a backup if you have one"
                         .into())
@@ -101,9 +155,8 @@ fn read_marks(app: AppHandle) -> Result<String, String> {
                 }
             }
         },
-        Ok(s) => Ok(s),
         // Fall back to the previous good copy if the main file is unreadable.
-        Err(e) => match std::fs::read_to_string(p.with_extension("bak")) {
+        Err(e) => match bak() {
             Ok(s) => Ok(s),
             // Only "there is no file yet" may report as empty. Any other error
             // (permissions, IO, bad UTF-8) must NOT look like a first run: the
@@ -122,15 +175,31 @@ fn read_marks(app: AppHandle) -> Result<String, String> {
     }
 }
 
+/// Write `bytes` to `path` and flush them to the disk before returning.
+///
+/// A rename is atomic for the directory entry, not for the data behind it: on
+/// a power cut the new name can survive while the contents it points at never
+/// left the page cache. Syncing first is what makes "rename over the target"
+/// mean what the comments around it say it means.
+fn write_synced(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
 #[tauri::command]
 fn write_marks(app: AppHandle, json: String) -> Result<(), String> {
-    let p = marks_path(&app)?;
+    write_marks_at(&marks_path(&app)?, &json)
+}
+
+fn write_marks_at(p: &std::path::Path, json: &str) -> Result<(), String> {
     // Write to a temp file and rename over the target, so an interrupted write
     // (crash, dead battery) can't leave a half-written file behind. Keep the
     // previous version as .bak — cheap insurance for the one thing we can't
     // regenerate from the map packs.
     let tmp = p.with_extension("tmp");
-    std::fs::write(&tmp, json.as_bytes()).map_err(|e| {
+    write_synced(&tmp, json.as_bytes()).map_err(|e| {
         // Don't leave the scratch file behind for a write that never happened.
         let _ = std::fs::remove_file(&tmp);
         e.to_string()
@@ -140,11 +209,13 @@ fn write_marks(app: AppHandle, json: String) -> Result<(), String> {
     // rename. fs::copy truncates its destination first, so a copy interrupted
     // by a full disk or a kill used to leave marks.bak truncated or empty —
     // silently, since the result was discarded — and the next corruption of the
-    // main file then had nothing to fall back to.
-    if let Ok(prev) = std::fs::read_to_string(&p) {
-        if !prev.trim().is_empty() {
+    // main file then had nothing to fall back to. "Worth backing up" means it
+    // parses: rotating a damaged file into .bak would throw away the last good
+    // copy in exchange for the bad one.
+    if let Ok(prev) = std::fs::read_to_string(p) {
+        if marks_parse(&prev) {
             let bak_tmp = p.with_extension("bak.tmp");
-            if std::fs::write(&bak_tmp, prev.as_bytes()).is_ok() {
+            if write_synced(&bak_tmp, prev.as_bytes()).is_ok() {
                 let _ = std::fs::rename(&bak_tmp, p.with_extension("bak"));
             } else {
                 let _ = std::fs::remove_file(&bak_tmp);
@@ -152,7 +223,7 @@ fn write_marks(app: AppHandle, json: String) -> Result<(), String> {
         }
     }
 
-    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, p).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -245,8 +316,18 @@ struct SavedFile {
 ///
 /// The webview's own `<a download>` is a dead end in WebKitGTK — nothing
 /// handles the download, so files silently vanish. Exports go through here.
+///
+/// `async`, with the work in `spawn_blocking`: a printed map is a multi-MB PDF,
+/// and decoding and writing it inline on the IPC handler stalls the window.
 #[tauri::command]
-fn save_file(app: AppHandle, name: String, b64: String) -> Result<SavedFile, String> {
+async fn save_file(app: AppHandle, name: String, b64: String) -> Result<SavedFile, String> {
+    let dir = export_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || save_file_in(&dir, name, b64))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn save_file_in(dir: &std::path::Path, name: String, b64: String) -> Result<SavedFile, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(b64.as_bytes())
@@ -274,7 +355,6 @@ fn save_file(app: AppHandle, name: String, b64: String) -> Result<SavedFile, Str
     } else {
         name
     };
-    let dir = export_dir(&app)?;
 
     // Don't clobber an earlier export: name.pdf, name-2.pdf, name-3.pdf…
     let (stem, ext) = match name.rsplit_once('.') {
@@ -318,11 +398,59 @@ async fn export_pack(app: AppHandle, abbr: String) -> Result<String, String> {
         n += 1;
     }
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+        // Copy under a scratch name and rename at the end. Copying straight to
+        // the final name meant an export cut short by sleep or a quit left a
+        // short file called exactly what a finished one is called — which then
+        // went onto a USB stick and was imported over a good pack elsewhere.
+        let tmp = dest.with_extension("pmtiles.part");
+        if let Err(e) = std::fs::copy(&src, &tmp) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        if let Err(e) = std::fs::rename(&tmp, &dest) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
         Ok(export_location(IS_IOS, &dest))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Refuse a file that is not a PMTiles archive, or is one with its end missing.
+///
+/// The magic alone is not enough. A copy cut short — an export interrupted by
+/// sleep, a USB stick pulled early — starts exactly like a good pack, and the
+/// import replaces this device's working pack with it atomically. Every section
+/// the header names has to fit inside the file, which is precisely what a
+/// truncated copy fails.
+fn check_pack_complete(path: &std::path::Path) -> Result<(), String> {
+    use std::io::Read;
+    let not_pack = || "that file isn't a PMTiles map pack".to_string();
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut head = vec![0u8; pmtiles_extract::HEADER_LEN];
+    f.read_exact(&mut head).map_err(|_| not_pack())?;
+    if &head[0..7] != b"PMTiles" {
+        return Err(not_pack());
+    }
+    let h = pmtiles_extract::Header::parse(&head)?;
+    let need = [
+        (h.root_offset, h.root_length),
+        (h.metadata_offset, h.metadata_length),
+        (h.leaf_offset, h.leaf_length),
+        (h.tile_data_offset, h.tile_data_length),
+    ]
+    .iter()
+    .map(|&(o, l)| o.checked_add(l).unwrap_or(u64::MAX))
+    .max()
+    .unwrap_or(0);
+    let len = f.metadata().map_err(|e| e.to_string())?.len();
+    if need > len {
+        return Err("that pack is incomplete — it looks like a copy that was cut short. \
+                    Export it again and wait for the export to finish"
+            .into());
+    }
+    Ok(())
 }
 
 /// Import a .pmtiles file from disk as a state pack (the other half of
@@ -345,16 +473,8 @@ async fn import_pack(app: AppHandle, abbr: String, path: String) -> Result<(), S
     {
         return Err("that file isn't a PMTiles map pack".into());
     }
-    // Cheap sanity check: PMTiles archives start with the magic "PMTiles".
-    let mut head = [0u8; 7];
-    {
-        use std::io::Read;
-        let mut f = std::fs::File::open(&src).map_err(|e| e.to_string())?;
-        f.read_exact(&mut head).map_err(|e| e.to_string())?;
-    }
-    if &head != b"PMTiles" {
-        return Err("that file isn't a PMTiles map pack".into());
-    }
+    check_pack_complete(&src)?;
+    let busy = BusyGuard::claim("pack", &abbr)?;
     let abbr = safe_abbr(&abbr);
     let dest = states_dir(&app)?.join(format!("{}.pmtiles", abbr));
     // `with_extension("part")` *replaces* .pmtiles, giving "OR.part" — which
@@ -362,6 +482,7 @@ async fn import_pack(app: AppHandle, abbr: String, path: String) -> Result<(), S
     // interrupted import orphaned a full-size copy forever.
     let tmp = dest.with_extension("pmtiles.part");
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let _busy = busy;
         if let Err(e) = std::fs::copy(&src, &tmp) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.to_string());
@@ -543,22 +664,97 @@ fn state_path(app: AppHandle, abbr: String) -> Result<String, String> {
         .to_string())
 }
 
+/// Downloads currently writing into a state's files, as "dem:OR", "mvum:OR",
+/// "pack:OR".
+///
+/// Deleting a state while one of these runs does not stop it: twelve terrain
+/// workers recreate the directories the delete just removed, finish the queue,
+/// and stamp the result complete — a gigabyte of terrain that no list shows and
+/// nothing can delete, which a later re-download of the state then believes is
+/// whole. So a delete has to be able to ask, and refuse.
+static BUSY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn busy_list() -> std::sync::MutexGuard<'static, Vec<String>> {
+    // A panic while holding this lock cannot leave the list inconsistent —
+    // every critical section is a single push or retain — so poison is noise.
+    BUSY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Held for the life of one download; dropping it (finished, failed or
+/// panicked) is what releases the state for deletion.
+struct BusyGuard(String);
+
+impl BusyGuard {
+    fn claim(kind: &str, abbr: &str) -> Result<BusyGuard, String> {
+        let key = format!("{kind}:{}", safe_abbr(abbr));
+        let mut list = busy_list();
+        if list.contains(&key) {
+            return Err("that download is already running".into());
+        }
+        if list.contains(&format!("del:{}", safe_abbr(abbr))) {
+            return Err("this state is being deleted — try again in a moment".into());
+        }
+        list.push(key.clone());
+        Ok(BusyGuard(key))
+    }
+
+    /// A delete's claim: refused while any download for the state runs, and
+    /// held until the files are gone so no download can start underneath it.
+    /// Checked and taken under one lock — a separate check then act left a
+    /// window for a download to begin between the two, which is the orphaned
+    /// terrain this whole list exists to prevent.
+    fn claim_delete(abbr: &str) -> Result<BusyGuard, String> {
+        let suffix = format!(":{}", safe_abbr(abbr));
+        let mut list = busy_list();
+        if list.iter().any(|k| k.ends_with(&suffix)) {
+            return Err("a download for this state is still running — \
+                        wait for it to finish, then delete"
+                .into());
+        }
+        let key = format!("del{suffix}");
+        list.push(key.clone());
+        Ok(BusyGuard(key))
+    }
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        busy_list().retain(|k| k != &self.0);
+    }
+}
+
+#[cfg(test)]
+fn state_busy(abbr: &str) -> bool {
+    let suffix = format!(":{}", safe_abbr(abbr));
+    busy_list().iter().any(|k| k.ends_with(&suffix))
+}
+
+/// `async` because a state's terrain is tens of thousands of PNGs, and
+/// `remove_dir_all` over them inline on the IPC handler froze the window for
+/// seconds — the same freeze already taken out of `pack_info`.
 #[tauri::command]
-fn delete_state(app: AppHandle, abbr: String) -> Result<(), String> {
+async fn delete_state(app: AppHandle, abbr: String) -> Result<(), String> {
+    let guard = BusyGuard::claim_delete(&abbr)?;
     let p = states_dir(&app)?.join(format!("{}.pmtiles", safe_abbr(&abbr)));
-    if p.exists() {
-        std::fs::remove_file(&p).map_err(|e| e.to_string())?;
-    }
-    // Terrain belongs to the state — remove it too.
     let dem = dem_dir(&app, &abbr)?;
-    if dem.exists() {
-        let _ = std::fs::remove_dir_all(&dem);
-    }
-    // As does the Forest Service overlay.
-    if let Ok(mvum) = mvum_file(&app, &abbr) {
-        let _ = std::fs::remove_file(&mvum);
-    }
-    Ok(())
+    let mvum = mvum_file(&app, &abbr).ok();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let _guard = guard;
+        if p.exists() {
+            std::fs::remove_file(&p).map_err(|e| e.to_string())?;
+        }
+        // Terrain belongs to the state — remove it too.
+        if dem.exists() {
+            let _ = std::fs::remove_dir_all(&dem);
+        }
+        // As does the Forest Service overlay.
+        if let Some(mvum) = mvum {
+            let _ = std::fs::remove_file(&mvum);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Absolute path of a state's DEM directory (for convertFileSrc tile URLs).
@@ -605,6 +801,7 @@ async fn download_dem(
     let [w, s, e, n] = parts[..] else {
         return Err("bad bbox".into());
     };
+    let busy = BusyGuard::claim("dem", &abbr)?;
     let dir = dem_dir(&app, &abbr)?;
     std::fs::create_dir_all(&dir).map_err(|e2| e2.to_string())?;
     // Drop any previous marker for the duration: if THIS run is killed the
@@ -619,6 +816,7 @@ async fn download_dem(
     let total = todo.len();
 
     let out = tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        let _busy = busy;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::{Arc, Mutex};
 
@@ -694,18 +892,23 @@ async fn download_dem(
         }
 
         let nfail = failed.load(Ordering::Relaxed);
-        // Tolerate stragglers (they'll be retried on the next run), but a big
-        // failure count means no/poor connection — say so instead of lying.
+        // A big failure count means no/poor connection — say so instead of
+        // lying.
         if nfail * 50 > total.max(1) {
             return Err(format!("{} of {} tiles failed — check your connection and try again", nfail, total));
         }
-        // Reached the end of the queue with the stragglers within tolerance:
-        // this pyramid is as complete as it is going to get, and saying so is
-        // what stops a killed run from passing for a finished one.
-        let _ = std::fs::write(
-            &marker,
-            serde_json::json!({ "maxzoom": maxzoom, "tiles": total, "failed": nfail }).to_string(),
-        );
+        // Only a run with nothing missing may call itself finished. Stragglers
+        // used to be tolerated here "to be retried on the next run" — but the
+        // marker is what decides whether there is a next run: with it written,
+        // the row stopped offering "Finish terrain" and the holes in hillshade,
+        // contours and elevation became permanent. Without it the row offers
+        // Finish, which fetches only the tiles that are still missing.
+        if nfail == 0 {
+            let _ = std::fs::write(
+                &marker,
+                serde_json::json!({ "maxzoom": maxzoom, "tiles": total, "failed": 0 }).to_string(),
+            );
+        }
         Ok(dir_size(&dir))
     })
     .await
@@ -1089,8 +1292,10 @@ async fn download_mvum(app: AppHandle, abbr: String, bbox: String) -> Result<u64
     };
     let envelope = format!("{},{},{},{}", w, s, e, n);
     let path = mvum_file(&app, &abbr)?;
+    let busy = BusyGuard::claim("mvum", &abbr)?;
 
     tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        let _busy = busy;
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(120))
             .user_agent("griddown-mvum/1.0")
@@ -1114,7 +1319,10 @@ async fn download_mvum(app: AppHandle, abbr: String, bbox: String) -> Result<u64
             return Err("No Forest Service roads or trails in this area.".into());
         }
 
-        let mut features: Vec<serde_json::Value> = Vec::with_capacity(total);
+        // `total` is the server's own count. Capped, because a bogus huge one
+        // would make this allocation abort the process outright — an abort, not
+        // a panic, so nothing above could turn it into an error message.
+        let mut features: Vec<serde_json::Value> = Vec::with_capacity(total.min(200_000));
         for (layer, kind) in MVUM_LAYERS {
             let fields = match kind {
                 "road" => format!("{},operationalmaintlevel,surfacetype", MVUM_FIELDS_COMMON),
@@ -1287,9 +1495,11 @@ async fn download_state(
     };
     let maxzoom = u8::try_from(maxzoom).map_err(|_| format!("zoom {maxzoom} out of range"))?;
 
+    let busy = BusyGuard::claim("pack", &abbr)?;
     let app2 = app.clone();
     let abbr2 = abbr.clone();
     let out = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let _busy = busy;
         let status = |line: &str| {
             let _ = app2.emit(
                 "download-progress",
@@ -1609,5 +1819,165 @@ mod tests {
         assert_eq!(v["durable"], serde_json::json!(true));
         assert_eq!(v["path"], serde_json::json!("/tmp/x.json"));
     }
-}
 
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gd-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A crash can leave marks.json the right length and full of NULs. That is
+    /// not empty, and it is not JSON; the good .bak beside it has to win.
+    #[test]
+    fn unparseable_marks_fall_back_to_a_good_backup() {
+        let dir = scratch("marks-read");
+        let p = dir.join("marks.json");
+        std::fs::write(&p, vec![0u8; 64]).unwrap();
+        std::fs::write(p.with_extension("bak"), br#"{"waypoints":[1]}"#).unwrap();
+        assert_eq!(read_marks_at(&p).unwrap(), r#"{"waypoints":[1]}"#);
+
+        // A good main file is read as-is, backup or not.
+        std::fs::write(&p, br#"{"waypoints":[2]}"#).unwrap();
+        assert_eq!(read_marks_at(&p).unwrap(), r#"{"waypoints":[2]}"#);
+
+        // Both damaged: hand the main file up so the frontend blocks writes,
+        // rather than inventing an empty first run.
+        std::fs::write(&p, b"{not json").unwrap();
+        std::fs::write(p.with_extension("bak"), b"{also not").unwrap();
+        assert_eq!(read_marks_at(&p).unwrap(), "{not json");
+
+        // Nothing at all is a first run.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_marks_at(&p).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Rotating a damaged file into .bak would swap the last good copy for the
+    /// bad one.
+    #[test]
+    fn a_damaged_file_is_never_rotated_into_the_backup() {
+        let dir = scratch("marks-write");
+        let p = dir.join("marks.json");
+        std::fs::write(&p, b"\0\0\0\0").unwrap();
+        std::fs::write(p.with_extension("bak"), br#"{"good":true}"#).unwrap();
+        write_marks_at(&p, r#"{"new":true}"#).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), r#"{"new":true}"#);
+        assert_eq!(
+            std::fs::read_to_string(p.with_extension("bak")).unwrap(),
+            r#"{"good":true}"#
+        );
+
+        // A good previous file does become the backup.
+        write_marks_at(&p, r#"{"newer":true}"#).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(p.with_extension("bak")).unwrap(),
+            r#"{"new":true}"#
+        );
+        assert!(!p.with_extension("tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A v3 header whose sections end at byte 242.
+    fn pack_header() -> Vec<u8> {
+        let mut h = vec![0u8; pmtiles_extract::HEADER_LEN];
+        h[0..7].copy_from_slice(b"PMTiles");
+        h[7] = 3;
+        let mut put = |off: usize, v: u64| h[off..off + 8].copy_from_slice(&v.to_le_bytes());
+        put(8, 127); // root
+        put(16, 10);
+        put(24, 137); // metadata
+        put(32, 5);
+        put(40, 142); // leaves
+        put(48, 0);
+        put(56, 142); // tile data
+        put(64, 100);
+        h
+    }
+
+    #[test]
+    fn a_truncated_pack_is_refused_and_a_whole_one_is_not() {
+        let dir = scratch("pack-check");
+        let path = dir.join("OR.pmtiles");
+
+        let mut whole = pack_header();
+        whole.resize(242, 0);
+        std::fs::write(&path, &whole).unwrap();
+        assert!(check_pack_complete(&path).is_ok());
+
+        // An export cut short: same header, missing its tail.
+        std::fs::write(&path, &whole[..200]).unwrap();
+        let e = check_pack_complete(&path).unwrap_err();
+        assert!(e.contains("incomplete"), "{e}");
+
+        // Shorter than a header, or not PMTiles at all.
+        std::fs::write(&path, b"PMTiles").unwrap();
+        assert!(check_pack_complete(&path).is_err());
+        std::fs::write(&path, vec![b'x'; 300]).unwrap();
+        assert!(check_pack_complete(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_running_download_holds_its_state_until_it_ends() {
+        assert!(!state_busy("ZZ"));
+        let g = BusyGuard::claim("dem", "ZZ").unwrap();
+        assert!(state_busy("ZZ"));
+        assert!(!state_busy("Z"), "keys match the whole abbreviation");
+        assert!(BusyGuard::claim("dem", "ZZ").is_err(), "one terrain run per state");
+        let m = BusyGuard::claim("mvum", "ZZ").unwrap();
+        drop(g);
+        assert!(state_busy("ZZ"), "forest roads still running");
+        drop(m);
+        assert!(!state_busy("ZZ"));
+    }
+
+    #[test]
+    fn a_delete_and_a_download_exclude_each_other() {
+        // "YY", not "ZZ": the busy list is process-wide and tests run in
+        // parallel, so each test keeps to its own state.
+        let dl = BusyGuard::claim("dem", "YY").unwrap();
+        assert!(BusyGuard::claim_delete("YY").is_err(), "no delete under a download");
+        drop(dl);
+        let del = BusyGuard::claim_delete("YY").unwrap();
+        assert!(BusyGuard::claim("dem", "YY").is_err(), "no download under a delete");
+        assert!(BusyGuard::claim("dem", "XY").is_ok(), "other states are unaffected");
+        drop(del);
+        assert!(BusyGuard::claim("dem", "YY").is_ok());
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside_before_the_backup_is_served() {
+        let dir = scratch("marks-aside");
+        let p = dir.join("marks.json");
+        std::fs::write(&p, br#"{"waypoints":[1,2,3"#).unwrap();
+        std::fs::write(p.with_extension("bak"), br#"{"waypoints":[1]}"#).unwrap();
+        assert_eq!(read_marks_at(&p).unwrap(), r#"{"waypoints":[1]}"#);
+        let kept: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with("marks.damaged-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), br#"{"waypoints":[1,2,3"#);
+
+        // A power-cut file of NULs holds nothing to recover; no copy of it.
+        let _ = std::fs::remove_file(kept[0].path());
+        std::fs::write(&p, vec![0u8; 32]).unwrap();
+        read_marks_at(&p).unwrap();
+        assert!(std::fs::read_dir(&dir)
+            .unwrap()
+            .all(|e| !e.unwrap().file_name().to_string_lossy().starts_with("marks.damaged-")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_blank_file_with_no_backup_is_not_a_first_run() {
+        let dir = scratch("marks-blank");
+        let p = dir.join("marks.json");
+        std::fs::write(&p, b"  \n\t ").unwrap();
+        assert!(read_marks_at(&p).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

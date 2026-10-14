@@ -1,10 +1,11 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { toast } from "./toast";
 import { buildGPX, parseGPX } from "./gpx";
 import {
   currentMarks,
   loadMarks,
   normalize,
+  replaceMarks,
   updateMarks,
   type Pt,
   type Track,
@@ -385,7 +386,16 @@ export async function initWaypoints(map: maplibregl.Map) {
       // the same directory save_file just wrote to, which is also why runBackup
       // checks what comes back against it.
       exportOut: (fileName) => savePicker({ defaultPath: fileName }),
-      stamp: (t) => localStorage.setItem(BACKUP_KEY, String(t)),
+      // The file is already saved by the time this runs. A full localStorage
+      // must not turn that into "Couldn't back up" — the backup exists; only
+      // Readiness's memory of it is lost.
+      stamp: (t) => {
+        try {
+          localStorage.setItem(BACKUP_KEY, String(t));
+        } catch (e) {
+          console.error("[griddown] couldn't record the backup time", e);
+        }
+      },
       now: () => Date.now(),
       toast,
     }).catch((e) => {
@@ -446,25 +456,26 @@ export async function initWaypoints(map: maplibregl.Map) {
       `Replace everything saved on this device with the contents of this backup?${losing}`
     );
     if (!ok) return;
+    // Written first, shown second. This used to swap the restored pins onto the
+    // screen and say "Backup restored." before the write had even started — so
+    // when it failed (and it always failed in the one state that tells you to
+    // restore: marks that couldn't be read) the user saw their pins, believed
+    // them, and lost them on the next launch. replaceMarks is the one write
+    // allowed after a failed read, and on failure it leaves everything as it was.
+    try {
+      await replaceMarks(restored);
+    } catch (e) {
+      toast(`Couldn't restore — nothing was changed. ${e}`, "error", 7000);
+      return;
+    }
     waypoints = restored.waypoints;
     tracks = restored.tracks;
-    void updateMarks({
-      waypoints,
-      tracks,
-      plans: restored.plans,
-      kits: restored.kits,
-      roster: restored.roster,
-      comms: restored.comms,
-    })
-      .then(() => {
-        // The Plan and Kit panels hold their own copies; tell them to re-read
-        // rather than leaving them showing data that is no longer on disk.
-        document.dispatchEvent(new CustomEvent("griddown:marks-changed"));
-      })
-      .catch(() => toast("Couldn't save your marks to disk.", "error"));
     refreshMarkers();
     ensureTrackLayer();
     renderList();
+    // The Plan and Kit panels hold their own copies; tell them to re-read
+    // rather than leaving them showing data that is no longer on disk.
+    document.dispatchEvent(new CustomEvent("griddown:marks-changed"));
     toast("Backup restored.", "success");
   }
 

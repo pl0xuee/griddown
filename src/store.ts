@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPlan, type Plan } from "./plan";
 import { isKit, type Kit } from "./kit";
 import { isComms, isPerson, type CommsPlan, type Person } from "./roster";
-import { isId, isLatLng, isOptStr, isStr } from "./valid";
+import { isId, isLatLng, isNum, isOptStr, isStr, isTime } from "./valid";
 
 // Durable storage for the user's own data — waypoints, recorded tracks, and the
 // bug-out plans made before any of this was needed.
@@ -105,16 +105,41 @@ function readLocalStorage(): Marks {
   };
 }
 
+// The mirror is a second copy, not the store (except under plain `vite dev`,
+// where there is no file). Each key is written on its own so one that does not
+// fit cannot leave the ones after it stale — they used to be written in a
+// single try, waypoints first, so a full quota froze the plan, kit and roster
+// mirrors at whatever they last held.
+//
+// Tracks are written last and, under Tauri, not at all once they are large.
+// They are by far the biggest slice, WebKit gives an origin about 5 MB, and the
+// same origin also holds the in-progress recording stash and the backup stamp
+// — a mirror that fills the quota silently breaks crash recovery for the walk
+// you are on. A stale tracks key is removed rather than left behind, because
+// the migration in loadMarks would adopt it and resurrect deleted tracks.
+const MIRROR_TRACKS_MAX = 1_000_000; // characters of JSON
+
 function writeLocalStorage(m: Marks) {
-  try {
-    localStorage.setItem(WP_KEY, JSON.stringify(m.waypoints));
-    localStorage.setItem(TR_KEY, JSON.stringify(m.tracks));
-    localStorage.setItem(PLAN_KEY, JSON.stringify(m.plans));
-    localStorage.setItem(KIT_KEY, JSON.stringify(m.kits));
-    localStorage.setItem(ROSTER_KEY, JSON.stringify(m.roster));
-    localStorage.setItem(COMMS_KEY, JSON.stringify(m.comms));
-  } catch {
-    /* quota or disabled storage — the file is the real store anyway */
+  const put = (key: string, value: unknown) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* quota or disabled storage — the file is the real store anyway */
+    }
+  };
+  put(WP_KEY, m.waypoints);
+  put(PLAN_KEY, m.plans);
+  put(KIT_KEY, m.kits);
+  put(ROSTER_KEY, m.roster);
+  put(COMMS_KEY, m.comms);
+  if (hasTauri() && JSON.stringify(m.tracks).length > MIRROR_TRACKS_MAX) {
+    try {
+      localStorage.removeItem(TR_KEY);
+    } catch {
+      /* nothing to free */
+    }
+  } else {
+    put(TR_KEY, m.tracks);
   }
 }
 
@@ -122,8 +147,8 @@ function writeLocalStorage(m: Marks) {
 export function normalize(v: any): Marks {
   const m = empty();
   if (v && typeof v === "object") {
-    if (Array.isArray(v.waypoints)) m.waypoints = v.waypoints.filter(isWaypoint);
-    if (Array.isArray(v.tracks)) m.tracks = v.tracks.filter(isTrack);
+    if (Array.isArray(v.waypoints)) m.waypoints = v.waypoints.map(repairTimes).filter(isWaypoint);
+    if (Array.isArray(v.tracks)) m.tracks = v.tracks.map(repairTrack).filter(isTrack);
     if (Array.isArray(v.plans)) m.plans = v.plans.filter(isPlan);
     if (Array.isArray(v.kits)) m.kits = v.kits.filter(isKit);
     if (Array.isArray(v.roster)) m.roster = v.roster.filter(isPerson);
@@ -161,27 +186,81 @@ export function normalize(v: any): Marks {
 //
 // Both are what isStr and isLatLng in valid.ts exist for; gpx.ts was already
 // range-checking its input, so the importer was stricter than the restorer.
+//
+// And a third: `t` and the elevation were never checked. GPX export calls
+// `new Date(t).toISOString()`, which throws RangeError past ±8.64e15, so one
+// such pin killed Export for good; and a string elevation went into `<ele>`
+// unescaped, which let a backup write arbitrary markup into an exported GPX.
+// A missing `t` is still accepted: nothing downstream needs it, and a pin from
+// a file that never had one is still a pin worth keeping.
+// A timestamp Date cannot format, or an elevation that is not a number, is
+// dropped from the entry rather than costing the entry. Both are optional and
+// both only feed the GPX export; rejecting the whole thing would delete a pin,
+// or a day's walking over one bad point, from disk on the next save — normalize
+// runs on every load. The guards below then see a well-formed entry.
+function repairTimes<T>(e: T): T {
+  const x = e as any;
+  if (x && typeof x === "object" && x.t != null && !isTime(x.t)) {
+    const { t: _bad, ...rest } = x;
+    return rest as T;
+  }
+  return e;
+}
+function repairTrack(t: any): any {
+  const r = repairTimes(t);
+  if (!r || typeof r !== "object" || !Array.isArray(r.pts)) return r;
+  return {
+    ...r,
+    pts: r.pts.map((p: any) =>
+      Array.isArray(p) && p.length > 2 && p[2] != null && !isNum(p[2]) ? [p[0], p[1]] : p
+    ),
+  };
+}
+
 function isWaypoint(w: any): w is Waypoint {
   return (
     w && isId(w.id) &&
     isStr(w.name) &&
     isLatLng(w.lat, w.lng) &&
-    isOptStr(w.note)
+    isOptStr(w.note) &&
+    (w.t == null || isTime(w.t))
   );
 }
 function isTrack(t: any): t is Track {
   return (
     t && isId(t.id) &&
     isStr(t.name) &&
+    (t.t == null || isTime(t.t)) &&
     Array.isArray(t.pts) &&
-    t.pts.every((p: any) => Array.isArray(p) && isLatLng(p[1], p[0]))
+    t.pts.every(
+      (p: any) =>
+        Array.isArray(p) && isLatLng(p[1], p[0]) && (p[2] == null || isNum(p[2]))
+    )
   );
 }
 
 // Set when the stored marks could not be read or parsed. While true we must
 // never write: "I couldn't read your marks" and "you have no marks" are the
 // same value in memory, and saving that emptiness destroys the real file.
+//
+// It stays set until a restore (replaceMarks) or a restart. A later read that
+// happens to succeed — Readiness, Search and Get there all re-read — says
+// nothing about the modules that loaded during the failure: they are still
+// holding empty slices, and the first save from any of them would write that
+// emptiness over the real file. Clearing the flag on the next good read used
+// to do exactly that.
 let readFailed = false;
+
+// Has a read ever succeeded? After one, `current` is the truth — every write
+// goes through it — so a later read that fails can hand that back instead of
+// "unknown", and need not lock the user out of saving for the whole session.
+let loaded = false;
+
+// Bumped by every write. A read that was already in flight when a write began
+// returns the file as it was before that write; adopting it would put older
+// data back into `current`, and the next save from any panel would then write
+// it to disk — a kit tick undone by dropping a pin.
+let writeGen = 0;
 
 // The last Marks successfully read or written — the shared in-memory truth.
 //
@@ -206,18 +285,35 @@ export function marksUnreadable(): boolean {
 export async function loadMarks(): Promise<Marks> {
   if (!hasTauri()) return (current = readLocalStorage());
 
+  const gen = writeGen;
   let fromFile = empty();
   try {
     const raw = await invoke<string>("read_marks");
     if (raw.trim()) fromFile = normalize(JSON.parse(raw));
-    readFailed = false;
   } catch (e) {
     // Either the backend refused (a real IO error, not a missing file) or the
-    // JSON is corrupt. Both mean "unknown", not "empty".
-    readFailed = true;
+    // JSON is corrupt. Both mean "unknown", not "empty" — unless we already
+    // hold the truth from an earlier read, in which case that is the answer.
     console.error("[griddown] marks unreadable", e);
+    if (loaded && !readFailed) return current;
+    // A write landed while this read was in flight — a restore, most likely,
+    // since nothing else may write after a failure. What is in memory is that
+    // write, so it is the answer; re-arming the failure here would block every
+    // save after a restore that had just succeeded.
+    if (gen !== writeGen) return current;
+    readFailed = true;
     return empty();
   }
+  // Someone saved while this read was in flight: what we read is older than
+  // what we hold.
+  if (gen !== writeGen) return current;
+  if (readFailed) {
+    // Readable now, but see readFailed: some module may still be holding the
+    // empty result of the failed read, so writes stay blocked. Read-only
+    // callers can still have the real data.
+    return fromFile;
+  }
+  loaded = true;
 
   // One-time migration: if the file is empty but localStorage still holds the
   // old data, adopt it and write it through to the durable store.
@@ -246,6 +342,31 @@ export async function updateMarks(patch: Partial<Marks>): Promise<void> {
   await saveMarks({ ...current, ...patch });
 }
 
+/**
+ * Replace everything — a restore.
+ *
+ * The one write allowed after a failed read, because it is what the failure
+ * message tells the user to do, and it does not depend on anything a module
+ * read during the failure. If the write itself fails nothing has changed: the
+ * failure state and the in-memory marks go back to what they were, so the
+ * caller can leave the screen as it was.
+ */
+export async function replaceMarks(m: Marks): Promise<void> {
+  const prev = current;
+  // The failure stays armed for everyone else until this write has landed.
+  // Clearing it first opened the gate to any module still holding the empty
+  // slices from the failed read — a Kit tick or a pin saved while the restore
+  // was in flight wrote `{ ...restored, waypoints: [] }` over the restore.
+  try {
+    await writeMarks(m);
+  } catch (e) {
+    current = prev;
+    throw e;
+  }
+  readFailed = false;
+  loaded = true;
+}
+
 export async function saveMarks(m: Marks): Promise<void> {
   // Refuse to write over marks we failed to read. Otherwise the first UI action
   // after a failed load persists an empty set on top of the user's real data —
@@ -255,6 +376,12 @@ export async function saveMarks(m: Marks): Promise<void> {
       "Not saving: your existing marks couldn't be read, and saving now would overwrite them. Restart the app; if it persists, restore from a backup."
     );
   }
+  await writeMarks(m);
+}
+
+/** The write itself, without the failed-read guard. saveMarks and replaceMarks only. */
+async function writeMarks(m: Marks): Promise<void> {
+  writeGen++;
   // Mirror to localStorage too: harmless, and it keeps a second copy around on
   // the off chance the app data dir is lost.
   writeLocalStorage(m);

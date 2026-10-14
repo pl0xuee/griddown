@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { KIT_TEMPLATES } from "../src/kitdata";
 import {
   instantiate,
   rescale,
@@ -360,12 +361,38 @@ describe("supplyCoverage", () => {
     expect(c.waterL).toBe(30);
   });
 
-  it("reads food stated in days", () => {
+  it("reads food stated in days, as days for the household", () => {
+    // Food is written in person-days — the templates scale "3 days" by the
+    // household — so 21 person-days feed two people for 10.5 days, not 21.
     const c = supplyCoverage(
       kit([item({ id: "a", have: true, qty: 21, unit: "days", supply: "food" })]),
       2
     );
-    expect(c.foodDays).toBe(21);
+    expect(c.foodDays).toBe(10.5);
+  });
+
+  it("a full go bag for three feeds three for as long as it says", () => {
+    const t = KIT_TEMPLATES.find((x) => x.key === "go-bag-72h")!;
+    const k = instantiate(t, { id: "k", now: 0, people: 3 });
+    const all = {
+      ...k,
+      sections: k.sections.map((s) => ({
+        ...s,
+        items: s.items.map((i) => ({ ...i, have: true })),
+      })),
+    };
+    expect(supplyCoverage(all, 3).foodDays).toBe(3);
+  });
+
+  it("scales the gas for a group, but not the stove", () => {
+    const t = KIT_TEMPLATES.find((x) => x.key === "go-bag-72h")!;
+    const k = instantiate(t, { id: "k", now: 0, people: 4 });
+    const items = k.sections.flatMap((s) => s.items);
+    const stove = items.find((i) => i.name === "Canister stove")!;
+    const gas = items.find((i) => /canister$/.test(i.name))!;
+    expect(stove.qty).toBeUndefined();
+    expect(stove.grams).toBe(150);
+    expect(gas.qty).toBe(4);
   });
 
   it("says it cannot tell rather than guessing", () => {

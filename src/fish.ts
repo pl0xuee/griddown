@@ -100,8 +100,9 @@ const CAVEAT =
   "in the big predators and the bottom feeders — bass, pike, walleye, catfish, carp " +
   "— and the limits are strictest for children and anyone pregnant. Small fish from " +
   "moving water are the safer meal. " +
-  "GAR AND BOWFIN ROE IS POISONOUS to people even though the flesh is not: throw " +
-  "the eggs away and do not feed them to anyone.";
+  "GAR ROE IS POISONOUS to people even though the flesh is not: throw the eggs " +
+  "away and do not feed them to anyone. (Bowfin roe is not — it is sold as " +
+  "caviar — but if you are not sure which fish you have, throw the eggs away.)";
 
 /**
  * Likely species for a water body. `kind` is the OSM/basemap water kind

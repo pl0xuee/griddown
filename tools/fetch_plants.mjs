@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Build public/plants.json from tools/plants-curated.json + USDA PLANTS.
 //
-//   node tools/fetch_plants.mjs            # data only, no image download
-//   node tools/fetch_plants.mjs --images   # also fetch public-domain photos
+//   node tools/fetch_plants.mjs                # data only, no image download
+//   node tools/fetch_plants.mjs --images       # also fetch public-domain photos
+//   node tools/fetch_plants.mjs --states-only  # refresh distribution only; keep
+//                                              # every image entry exactly as is
 //
 // The split matters: the curated file is human judgement (is it edible, what
 // kills you, what is it confused with) and this tool only adds facts (where it
@@ -23,13 +25,27 @@
 //     cannot supply: fungi are absent from PLANTS entirely, and every skunk
 //     cabbage photograph there is copyrighted.
 //
-//   * It will not invent distribution. USDA's per-state export covers 18 states;
-//     for the rest we record nothing rather than guessing, and the app treats an
-//     empty range as "unknown, show it anyway" rather than "absent".
+//   * It will not invent distribution. States come from USDA's own per-taxon
+//     distribution (the data behind each profile's range map), which covers all
+//     fifty states and DC. It replaced the per-state checklist export, which
+//     covered 18 states and was badly incomplete in some of those — 77 species
+//     for all of Pennsylvania — so ramps came out "recorded" in North Dakota and
+//     Oklahoma and nowhere they actually grow. A taxon USDA does not hold (the
+//     fungi) gets an empty range, which the app treats as "unknown, show it
+//     anyway". A lookup that FAILS stops the run instead: writing an empty range
+//     for a network error would quietly erase real presence.
 //
-// Presence is matched at GENUS level on purpose. If any Cicuta grows in Oregon
-// then water hemlock is a hazard in Oregon, and narrowing that to one species
-// would drop real risk on a technicality.
+// Presence is matched at GENUS level for hazards on purpose. If any Cicuta
+// grows in Oregon then water hemlock is a hazard in Oregon, and narrowing that
+// to one species would drop real risk on a technicality.
+//
+// An edible named to species is the opposite case, and is matched at SPECIES
+// level. Genus matching there overclaims in the dangerous direction: every
+// western onion made ramps (Allium tricoccum, an eastern woodland plant)
+// "recorded" across the West, which is where false hellebore and death camas
+// grow. Telling someone a food plant is here when it isn't is the error that
+// gets the lookalike eaten, so an edible gets only the states USDA lists for
+// that species.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -52,6 +68,7 @@ const IMG_HOST = "https://plants.sc.egov.usda.gov";
 const OUT_JSON = "public/plants.json";
 const OUT_IMG = "public/plantimg";
 const WANT_IMAGES = process.argv.includes("--images");
+const STATES_ONLY = process.argv.includes("--states-only");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,53 +86,175 @@ async function getJSON(url, tries = 3) {
   return null;
 }
 
-/** USDA state name -> postal abbreviation, for the states GSAT covers. */
-const ABBR = {
-  Alabama: "AL", Arizona: "AZ", Idaho: "ID", Kansas: "KS", Louisiana: "LA",
-  Minnesota: "MN", Missouri: "MO", Nebraska: "NE", Nevada: "NV",
-  "New Mexico": "NM", "North Dakota": "ND", Oklahoma: "OK", Oregon: "OR",
-  Pennsylvania: "PA", "South Carolina": "SC", Texas: "TX", Washington: "WA",
-  Wyoming: "WY",
-};
+/** getJSON for lookups that feed a range: a 404 is an answer (null), anything
+ *  else that fails is not, and stops the run rather than becoming "absent". */
+async function getJSONStrict(url) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(90_000) });
+      if (r.ok) return await r.json();
+      if (r.status === 404) return null;
+    } catch {
+      /* retry */
+    }
+    await sleep(1000 * (i + 1));
+  }
+  throw new Error(`lookup failed: ${url}`);
+}
 
 const curated = JSON.parse(readFileSync("tools/plants-curated.json", "utf8"));
 const plants = curated.plants;
 console.log(`curated: ${plants.length} plants`);
 
-// ---- 1. State distribution, matched by genus -------------------------------
-const states = await getJSON(`${API}/plantsDownload/GetGSATStateList`);
-const covered = [];
-/** genus (lowercase) -> Set of state abbreviations */
-const genusStates = new Map();
+// ---- 1. State distribution ------------------------------------------------
+/** USDA state name -> postal abbreviation: the fifty states and DC, which is
+ *  what the map packs cover. Territories and Canadian provinces are dropped. */
+const US = {
+  Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA",
+  Colorado: "CO", Connecticut: "CT", Delaware: "DE", "District of Columbia": "DC",
+  Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL",
+  Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA",
+  Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN",
+  Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV",
+  "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY",
+  "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK",
+  Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC",
+  "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT",
+  Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI",
+  Wyoming: "WY",
+};
+const covered = Object.values(US);
+
+const plainName = (html) => String(html || "").replace(/<[^>]+>/g, "").trim();
+
+const profiles = new Map();
+/** A PLANTS profile by symbol, cached. A synonym's symbol returns the accepted
+ *  taxon's profile, which is the one whose range we want. */
+async function profile(symbol) {
+  if (!profiles.has(symbol)) {
+    profiles.set(symbol, await getJSONStrict(`${API}/PlantProfile?symbol=${encodeURIComponent(symbol)}`));
+  }
+  return profiles.get(symbol);
+}
+
+/**
+ * The US states USDA records a taxon in. For a genus this is USDA's own rollup
+ * of every species and variety under it — exactly the genus-level presence the
+ * hazards want, without our having to enumerate the species.
+ *
+ * The endpoint returns a CSV of state and county rows; only the state column is
+ * read. Anything that is not that CSV is a failed lookup and throws.
+ */
+async function distributionOf(profileId) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(`${API}/PlantProfile/getDownloadDistributionDocumentation`, {
+        method: "POST",
+        headers: { "User-Agent": UA, "Content-Type": "application/json" },
+        body: JSON.stringify({ MasterId: profileId }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const text = (await r.text()).replace(/^\uFEFF/, "");
+      if (r.ok && text.startsWith("Distribution Data")) {
+        const found = new Set();
+        for (const line of text.split(/\r?\n/).slice(2)) {
+          const [, country, state] = line.split(",");
+          if (country === "United States" && US[state]) found.add(US[state]);
+        }
+        return found;
+      }
+    } catch {
+      /* retry */
+    }
+    await sleep(1500 * (i + 1));
+  }
+  throw new Error(`distribution lookup failed for profile ${profileId}`);
+}
+
+/**
+ * The PLANTS symbol for a genus name, or null if PLANTS has no such genus.
+ *
+ * Not every genus a curated entry names exists in PLANTS as a genus: USDA keeps
+ * the Toxicoscordion death camases as synonyms inside Zigadenus. Then the
+ * genus is found through one of its species, whose profile resolves to the
+ * accepted name and carries its accepted genus among its ancestors.
+ */
+async function genusSymbol(name) {
+  const hits = (await getJSONStrict(`${API}/PlantSearch?searchText=${encodeURIComponent(name)}`)) ?? [];
+  const named = hits
+    .map((h) => h.Plant)
+    .filter((pl) => pl && plainName(pl.ScientificName).split(" ")[0].toLowerCase() === name);
+  const genus = named.find((pl) => pl.Rank === "Genus");
+  if (genus) return genus.Symbol;
+  const species = named.find((pl) => pl.Rank === "Species");
+  if (!species) return null;
+  const prof = await profile(species.Symbol);
+  return prof?.Ancestors?.find((a) => a.Rank === "Genus")?.Symbol ?? null;
+}
+
+/**
+ * Where a curated entry is recorded. Edibles named to a species are matched at
+ * species level, everything else at genus level — see the header for why the
+ * two directions of error are not equally bad.
+ */
+async function statesFor(p) {
+  const edible = p.verdict === "edible" || p.verdict === "edible-with-care";
+  const binomial = !/spp\.|\//.test(p.scientific);
+  const symbols = new Set();
+  if (edible && binomial) {
+    symbols.add(p.symbol);
+  } else {
+    // Genus entries carry a genus in `scientific` ("Zigadenus / Toxicoscordion
+    // spp."); take every genus named before or after the slash.
+    const genera = String(p.scientific)
+      .split("/")
+      .map((x) => x.trim().split(" ")[0].toLowerCase())
+      .filter(Boolean);
+    for (const g of new Set(genera)) {
+      const sym = await genusSymbol(g);
+      if (sym) symbols.add(sym);
+    }
+  }
+  const found = new Set();
+  for (const sym of symbols) {
+    const prof = await profile(sym);
+    if (!prof?.Id) continue; // not held by PLANTS at all
+    for (const st of await distributionOf(prof.Id)) found.add(st);
+  }
+  return [...found].sort();
+}
+
 /** genus (lowercase) -> Map of species symbol -> scientific name.
  *  Used to find a photograph when the curated entry is a genus: USDA hangs its
  *  images off SPECIES profiles, so a genus symbol like ZIGAD has none even
- *  though its species do. */
+ *  though its species do. Built from the per-state checklist export, which is
+ *  patchy as a range but fine as a list of species to try for a picture. */
 const genusSpecies = new Map();
-
-for (const { State } of states ?? []) {
-  const abbr = ABBR[State];
-  if (!abbr) {
-    console.warn(`  ! no abbreviation known for ${State} — skipped`);
-    continue;
-  }
-  const rows = await getJSON(`${API}/plantsDownload/GetGSATByState?state=${encodeURIComponent(State)}`);
-  if (!rows?.length) {
-    console.warn(`  ! ${State}: no rows`);
-    continue;
-  }
-  covered.push(abbr);
-  for (const r of rows) {
-    const genus = String(r.ScientificName || "").split(" ")[0].toLowerCase();
-    if (!genus) continue;
-    if (!genusStates.has(genus)) genusStates.set(genus, new Set());
-    genusStates.get(genus).add(abbr);
-    if (r.Symbol) {
+if (!STATES_ONLY) {
+  const gsat = await getJSON(`${API}/plantsDownload/GetGSATStateList`);
+  for (const { State } of gsat ?? []) {
+    const rows = await getJSON(`${API}/plantsDownload/GetGSATByState?state=${encodeURIComponent(State)}`);
+    for (const r of rows ?? []) {
+      const genus = String(r.ScientificName || "").split(" ")[0].toLowerCase();
+      if (!genus || !r.Symbol) continue;
       if (!genusSpecies.has(genus)) genusSpecies.set(genus, new Map());
       genusSpecies.get(genus).set(r.Symbol, r.ScientificName);
     }
   }
-  console.log(`  ${abbr}: ${rows.length} species`);
+}
+
+// --states-only: refresh the ranges and nothing else. Every other field comes
+// from the curated file as usual; `images` is carried over from the current
+// output untouched, so a range refresh can never repoint a photo at a file that
+// was not downloaded.
+if (STATES_ONLY) {
+  const prior = JSON.parse(readFileSync(OUT_JSON, "utf8"));
+  const imagesBySymbol = new Map(prior.plants.map((q) => [q.symbol, q.images ?? []]));
+  for (const p of plants) {
+    p.states = await statesFor(p);
+    p.images = imagesBySymbol.get(p.symbol) ?? [];
+    console.log(`  ${p.symbol.padEnd(6)} ${p.common.padEnd(28)} ${String(p.states.length).padStart(2)} states`);
+  }
 }
 
 // ---- 2. Profile + public-domain images per curated plant -------------------
@@ -165,7 +304,7 @@ async function commonsImages(category, want) {
   return out;
 }
 
-for (const p of plants) {
+for (const p of STATES_ONLY ? [] : plants) {
   // Genus entries carry a genus in `scientific` ("Zigadenus / Toxicoscordion
   // spp."); take every genus named before the slash.
   const genera = String(p.scientific)
@@ -173,9 +312,7 @@ for (const p of plants) {
     .map((s) => s.trim().split(" ")[0].toLowerCase())
     .filter(Boolean);
 
-  const found = new Set();
-  for (const g of genera) for (const s of genusStates.get(g) ?? []) found.add(s);
-  p.states = [...found].sort();
+  p.states = await statesFor(p);
 
   p.images = [];
 
@@ -282,7 +419,7 @@ writeFileSync(
       _source:
         "Curated in tools/plants-curated.json; distribution and photographs from the " +
         "USDA NRCS PLANTS Database (public domain). Generated by tools/fetch_plants.mjs — do not hand-edit.",
-      distributionStates: covered.sort(),
+      distributionStates: [...covered].sort(),
       plants,
     },
     null,
@@ -292,7 +429,11 @@ writeFileSync(
 
 console.log(`\nwrote ${OUT_JSON}`);
 console.log(`  distribution covers ${covered.length} states: ${covered.join(" ")}`);
-console.log(`  ${pdCount} USDA public-domain images kept, ${skippedCopyright} copyrighted skipped`);
-console.log(`  ${commonsCount} Wikimedia free-licence images kept, ${skippedShareAlike} share-alike/restricted skipped`);
-console.log(`  ${skippedNotPhoto} Wikimedia files skipped as not photographs (stamps, plates, diagrams)`);
-if (!WANT_IMAGES) console.log("  (re-run with --images to download the photos)");
+if (STATES_ONLY) {
+  console.log("  images carried over unchanged (--states-only)");
+} else {
+  console.log(`  ${pdCount} USDA public-domain images kept, ${skippedCopyright} copyrighted skipped`);
+  console.log(`  ${commonsCount} Wikimedia free-licence images kept, ${skippedShareAlike} share-alike/restricted skipped`);
+  console.log(`  ${skippedNotPhoto} Wikimedia files skipped as not photographs (stamps, plates, diagrams)`);
+}
+if (!WANT_IMAGES && !STATES_ONLY) console.log("  (re-run with --images to download the photos)");

@@ -1,4 +1,4 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { esc } from "./esc";
@@ -351,9 +351,13 @@ export function initMesh(deps: {
         return;
       }
       localStorage.setItem(MESH_HOST_KEY, raw);
-      void connect(deps.radioFeed ? deps.radioFeed() : radioFeed(host, port)).catch(() => {
-        // connect() already surfaced the reason on the status line.
-        disconnect();
+      const f = deps.radioFeed ? deps.radioFeed() : radioFeed(host, port);
+      void connect(f).catch(() => {
+        // connect() already surfaced the reason on the status line. Only tear
+        // down if this attempt is still the live one: a connect abandoned with
+        // Disconnect can fail ten seconds later, after a newer connection is up,
+        // and disconnect() would then stop the feed that is working.
+        if (feed === f) disconnect();
       });
     });
     document.getElementById("mesh-stop")?.addEventListener("click", disconnect);
@@ -393,13 +397,18 @@ export function initMesh(deps: {
     feed = f;
     status = `Connecting via ${f.name}…`;
     render();
+    // Callbacks from a feed that has since been replaced are ignored. A late
+    // error from an abandoned connect otherwise wrote its status over the new
+    // connection's, and a late node list put its dots back on the map.
     await f.start(
       (list) => {
+        if (feed !== f) return;
         nodes = list;
         refreshMap();
         render();
       },
       (s) => {
+        if (feed !== f) return;
         status = s;
         render();
       }
@@ -430,10 +439,14 @@ export function initMesh(deps: {
 
   // Ages tick over even when nothing new arrives, and a position going stale is
   // itself information — so the list re-renders on a timer, not only on packets.
+  //
+  // The map ages whether or not the panel is open. The radio only reports when
+  // a packet changes something, so a teammate who walked out of range kept a
+  // green "live" dot for as long as the panel stayed closed — and routing to a
+  // teammate closes it.
   window.setInterval(() => {
-    if (feed && !panel?.classList.contains("hidden")) {
-      refreshMap();
-      render();
-    }
+    if (!feed) return;
+    refreshMap();
+    if (!panel?.classList.contains("hidden")) render();
   }, 30000);
 }
