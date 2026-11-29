@@ -363,7 +363,10 @@ export function initPrint(deps: PrintDeps) {
       ctx.fillStyle = "#444";
       ctx.fillText("GRIDDOWN · offline map", MARGIN * S, 38 * S);
       ctx.textAlign = "right";
-      const date = new Date().toISOString().slice(0, 10);
+      // The local date: toISOString() is UTC, which prints tomorrow's date on
+      // any US evening.
+      const now = new Date();
+      const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       ctx.fillText(`printed ${date}`, (pageW - MARGIN) * S, 38 * S);
 
       // Footer: center coords left, scale bars middle, north arrow right.

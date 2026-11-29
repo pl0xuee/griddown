@@ -19,6 +19,7 @@ const PANELS: ReadonlyArray<{ btn: string; panel: string }> = [
   { btn: "mesh-open", panel: "mesh-panel" },
   { btn: "compass-open", panel: "compass-box" },
   { btn: "sky-open", panel: "sky-panel" },
+  { btn: "display-open", panel: "display-panel" },
   { btn: "readiness-open", panel: "readiness-panel" },
   { btn: "print-open", panel: "print-panel" },
   { btn: "camp-open", panel: "camp-box" },

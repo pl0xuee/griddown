@@ -64,7 +64,9 @@ export async function sampleElevationM(lng: number, lat: number): Promise<number
   const xf = tileXf(lng, n);
   const yf = tileYf(lat, n);
   try {
-    const tile = await current.getDemTile(z, Math.floor(xf), Math.floor(yf));
+    // Wrap x like loadElevationGrid does: lng 180 is tile n, which does not exist.
+    const tx = ((Math.floor(xf) % n) + n) % n;
+    const tile = await current.getDemTile(z, tx, Math.floor(yf));
     return pixelAt(tile, xf, yf);
   } catch {
     return null;

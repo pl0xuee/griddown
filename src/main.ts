@@ -66,7 +66,9 @@ import { initViewshed } from "./viewshed";
 import { keepMapSized } from "./mapsize";
 import { forward as mgrsForward } from "mgrs";
 import { toast } from "./toast";
-import { ICON_BATTERY, ICON_MOON, ICON_NIGHTVIS_OFF, ICON_NIGHTVIS_ON, ICON_SUN } from "./icons";
+import { ICON_BATTERY, ICON_DISPLAY, ICON_NIGHTVIS_OFF, ICON_NIGHTVIS_ON } from "./icons";
+import { initDisplay, initialTheme, type ResolvedTheme } from "./display";
+import { initCautions } from "./caution";
 
 // A silent failure must never look like a blank map: surface any uncaught
 // error on the HUD status line, where it can actually be reported.
@@ -163,6 +165,14 @@ let activePackAbbr = "";
 
 // True while the HUD is showing "No map yet"; cleared once a pack loads.
 let noMapNotice = false;
+
+/** Show or retract the start-here prompts (map banner, first menu item). One
+ *  body class drives both, so they cannot disagree about whether a state is
+ *  installed. */
+function setNoPack(on: boolean) {
+  document.body.classList.toggle("no-pack", on);
+  document.getElementById("nopack-banner")?.classList.toggle("hidden", !on);
+}
 
 type ThemeName = "dark" | "light";
 
@@ -855,6 +865,13 @@ async function start() {
     ? Promise.resolve(null)
     : checkBasemap(region.pmtiles);
 
+  // The saved colour choice, resolved for where the map opens ("Auto" needs a
+  // place to read the sun for). Before the map exists, so the first style built
+  // is already the right one.
+  wantedTheme = initialTheme({ lat: region.center[1], lng: region.center[0] });
+  currentTheme = nightVisOn() ? "dark" : wantedTheme;
+  applyThemeUi();
+
   map = new maplibregl.Map({
     container: "map",
     center: region.center,
@@ -1335,11 +1352,7 @@ async function start() {
       // rather than sitting there over a fully detailed map.
       noMapNotice = true;
       setStickyStatus("Overview only — open Map packs");
-      toast(
-        "This is the whole-US overview. Open ▤ Map packs and download your state for detail.",
-        "info",
-        9000
-      );
+      setNoPack(true);
       return;
     }
     if (!problem) return;
@@ -1347,11 +1360,6 @@ async function start() {
     toast(problem, "error");
   });
 
-  document.getElementById("theme-toggle")?.addEventListener("click", () => {
-    currentTheme = currentTheme === "dark" ? "light" : "dark";
-    map.setStyle(buildStyle(currentTheme));
-    applyThemeUi();
-  });
   document.getElementById("terrain-toggle")?.addEventListener("click", () => {
     terrainOn = !terrainOn;
     localStorage.setItem("griddown_terrain", terrainOn ? "1" : "0");
@@ -1986,6 +1994,7 @@ async function start() {
     if (noMapNotice) {
       noMapNotice = false;
       setStickyStatus(null);
+      setNoPack(false);
     }
     // Drop the protocol's cached instance for this file — after a pack refresh
     // the bytes on disk changed but the URL didn't, and a stale cached header/
@@ -2307,20 +2316,33 @@ function setToggle(el: Element | null | undefined, on: boolean) {
   el.setAttribute("aria-pressed", String(on));
 }
 
+/** What the Display setting asks for, before night vision has its say. */
+let wantedTheme: ResolvedTheme = "dark";
+const nightVisOn = () => localStorage.getItem("griddown_nightvis") === "1";
+
+/** Switch day/night colours. A no-op when nothing changes, so "Auto" can call
+ *  it every minute without rebuilding the style.
+ *
+ *  Night vision always gets the night palette: its red is a filter laid over
+ *  whatever is drawn, so over day colours it would be a full-brightness red
+ *  screen — the opposite of what it is for. */
+function setTheme(want: ResolvedTheme) {
+  wantedTheme = want;
+  const t: ResolvedTheme = nightVisOn() ? "dark" : want;
+  if (t === currentTheme) return;
+  currentTheme = t;
+  if (map) map.setStyle(buildStyle(currentTheme));
+  applyThemeUi();
+}
+
 // --- HUD wiring: day/night + terrain toggles ---
 function applyThemeUi() {
   const t = THEME[currentTheme];
   document.body.style.background = t.bg;
-  const themeBtn = document.getElementById("theme-toggle");
-  // Icon-only now: the glyph shows what tapping switches TO, and the title
-  // carries the words for anyone who needs them.
-  if (themeBtn) {
-    // Drawn, not typed: ☀ has no text form in any font Linux ships, so it came
-    // out as a full-colour emoji — the one coloured icon in a monochrome row.
-    const glyph = themeBtn.querySelector(".hud-icon-glyph");
-    if (glyph) glyph.innerHTML = currentTheme === "dark" ? ICON_SUN : ICON_MOON;
-    themeBtn.title = currentTheme === "dark" ? "Switch to day colours" : "Switch to night colours";
-  }
+  // The whole app follows the map: `body.day` swaps the colour tokens in
+  // styles.css, so panels, menu and collar go light with it. Before this only
+  // the map changed, leaving every panel dark in daylight.
+  document.body.classList.toggle("day", currentTheme === "light");
   // Overlay chips show enabled with the green `.on` fill and disabled dimmed via
   // `.off` — the same convention as the resource chips and Forest roads, so an
   // enabled Terrain looks like an enabled Shelter.
@@ -2780,7 +2802,27 @@ function initChrome() {
     const glyph = document.querySelector(`#${id} .hud-icon-glyph`);
     if (glyph && !glyph.firstChild) glyph.innerHTML = icon;
   };
-  paint("theme-toggle", currentTheme === "dark" ? ICON_SUN : ICON_MOON);
+  paint("display-open", ICON_DISPLAY);
+  initCautions();
+  initDisplay({
+    getWhere: () => {
+      const c = map?.getCenter();
+      return c ? { lat: c.lat, lng: c.lng } : { lat: 39.83, lng: -98.58 };
+    },
+    // Auto can flip at sunset with nobody touching the app; a style rebuild
+    // in the middle of a pan or pinch is jarring, so wait for it to settle.
+    onTheme: (t) => {
+      if (map && map.isMoving()) map.once("moveend", () => setTheme(t));
+      else setTheme(t);
+    },
+  });
+  // Paint the saved colours now, not when start() gets to it: start() first
+  // awaits the region load and a Tauri round trip, so a Day user saw the night
+  // panels flash up on every launch — and kept them if that load failed.
+  // start() re-resolves against the region centre once it knows it.
+  wantedTheme = initialTheme({ lat: 39.83, lng: -98.58 });
+  currentTheme = nightVisOn() ? "dark" : wantedTheme;
+  applyThemeUi();
   paint("battery-toggle", ICON_BATTERY);
   refreshSkyIcon();
   // Menu collapse toggle (☰) — hides everything but the bar; choice persists.
@@ -2818,13 +2860,30 @@ function initChrome() {
   }
 
   const welcome = document.getElementById("welcome");
-  const startBtn = document.getElementById("welcome-start");
   if (welcome && !localStorage.getItem("griddown_welcomed")) {
     welcome.classList.remove("hidden");
+    // It is a modal dialog; put focus in it so a screen reader starts there.
+    document.getElementById("welcome-start")?.focus({ preventScroll: true });
   }
-  startBtn?.addEventListener("click", () => {
+  const dismissWelcome = () => {
     localStorage.setItem("griddown_welcomed", "1");
     welcome?.classList.add("hidden");
+  };
+  // The big button goes straight to the one thing a new user must do while
+  // they still have signal, rather than leaving them to find Map packs.
+  document.getElementById("welcome-start")?.addEventListener("click", () => {
+    dismissWelcome();
+    document.getElementById("states-open")?.click();
+  });
+  document.getElementById("welcome-skip")?.addEventListener("click", dismissWelcome);
+
+  // Start-here prompts: the banner on the map and the menu's first item both
+  // open Map packs, by clicking the real button so panels.ts stays the owner.
+  document.getElementById("nopack-banner")?.addEventListener("click", () => {
+    document.getElementById("states-open")?.click();
+  });
+  document.getElementById("nopack-menu")?.addEventListener("click", () => {
+    document.getElementById("states-open")?.click();
   });
 
   const panel = document.getElementById("states-panel");
@@ -2851,6 +2910,7 @@ function initChrome() {
     const on = !document.body.classList.contains("nightvis");
     localStorage.setItem("griddown_nightvis", on ? "1" : "0");
     applyNightVis(on);
+    setTheme(wantedTheme);
   });
 
   initHandbook();

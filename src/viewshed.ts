@@ -88,7 +88,7 @@ async function compute(
     toast(
       dem.tilesMissing > 0 && dem.tilesLoaded === 0
         ? `Couldn't load terrain here — all ${dem.tilesMissing} elevation tiles failed. Try again, or a smaller range.`
-        : "No elevation data here — viewshed needs terrain.",
+        : "No elevation data here — line of sight needs terrain.",
       "error"
     );
     return { ok: false, radiusM, noData: 0, total: 0, tilesMissing: dem.tilesMissing };
@@ -241,7 +241,7 @@ export function initViewshed(getMap: () => maplibregl.Map) {
       return;
     }
     const mi = viewshedRadiusMi();
-    toast(`Computing viewshed from the crosshair (${mi} mi)…`);
+    toast(`Working out line of sight from the crosshair (${mi} mi)…`);
     btn.setAttribute("disabled", "");
     const myGen = ++gen;
     try {

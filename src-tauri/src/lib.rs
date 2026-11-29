@@ -368,7 +368,13 @@ fn save_file_in(dir: &std::path::Path, name: String, b64: String) -> Result<Save
         n += 1;
     }
 
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    // A failed write (disk full mid-backup) must not leave a truncated file
+    // under the real name: it looks exactly like a backup until the day it is
+    // needed. Remove it, so the only file there is one that was written whole.
+    if let Err(e) = std::fs::write(&path, bytes) {
+        let _ = std::fs::remove_file(&path);
+        return Err(e.to_string());
+    }
     Ok(SavedFile {
         location: export_location(IS_IOS, &path),
         path: path.to_string_lossy().to_string(),
@@ -743,6 +749,10 @@ async fn delete_state(app: AppHandle, abbr: String) -> Result<(), String> {
         if p.exists() {
             std::fs::remove_file(&p).map_err(|e| e.to_string())?;
         }
+        // A refresh that died part-way leaves a resumable .packpart (up to
+        // ~1.5 GB) that only a later successful download would clear. Deleting
+        // the state is the user saying they want that space back.
+        sweep_scratch(&p, false);
         // Terrain belongs to the state — remove it too.
         if dem.exists() {
             let _ = std::fs::remove_dir_all(&dem);

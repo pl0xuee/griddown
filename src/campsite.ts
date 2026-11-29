@@ -170,7 +170,22 @@ export function distanceToGeometryM(
       if (d < best) best = d;
     }
   };
+  // Standing inside a lake is distance 0, not the distance to its shore —
+  // otherwise the middle of a big polygon reads as "far from water". Ray-cast
+  // against the outer ring; holes (islands) are ignored, so an island counts
+  // as next to water, which it is.
+  const inside = (ring: number[][]) => {
+    let odd = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = px(ring[i]), yi = py(ring[i]);
+      const xj = px(ring[j]), yj = py(ring[j]);
+      if (yi > 0 !== yj > 0 && 0 < ((xj - xi) * (0 - yi)) / (yj - yi) + xi) odd = !odd;
+    }
+    return odd;
+  };
   const c = geom.coordinates as any;
+  if (geom.type === "Polygon" && c[0] && inside(c[0])) return 0;
+  if (geom.type === "MultiPolygon" && c.some((poly: number[][][]) => poly[0] && inside(poly[0]))) return 0;
   switch (geom.type) {
     case "Point": point(c); break;
     case "MultiPoint": c.forEach(point); break;

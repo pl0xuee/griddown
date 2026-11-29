@@ -16,7 +16,9 @@ import {
 } from "../src/kit";
 
 // 2026-07-01T00:00:00Z, so the date arithmetic below is readable.
-const NOW = Date.UTC(2026, 6, 1);
+// Midday UTC, so it is 1 July on the local calendar in every US timezone —
+// expiry is judged by the local date (see todayT in kit.ts).
+const NOW = Date.UTC(2026, 6, 1, 12);
 const DAY = 86400_000;
 
 const template: KitTemplate = {
@@ -289,6 +291,15 @@ describe("expiryState", () => {
 
   it("is quiet about a date comfortably ahead", () => {
     expect(expiryState(item({ expires: "2027-08-01" }), NOW)).toBe("ok");
+  });
+
+  it("keeps an item good through the whole of its printed date", () => {
+    // Late in the evening, local time, on the expiry date itself.
+    const d = new Date(2026, 10, 29, 23, 30).getTime();
+    expect(expiryState(item({ expires: "2026-11-29" }), d)).not.toBe("expired");
+    // And lapsed the next local morning.
+    const next = new Date(2026, 10, 30, 0, 30).getTime();
+    expect(expiryState(item({ expires: "2026-11-29" }), next)).toBe("expired");
   });
 
   it("treats an unparseable date as no date rather than as expired", () => {

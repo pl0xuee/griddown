@@ -6,6 +6,76 @@ a release without one.
 
 Headings must be exactly `## vX.Y.Z` to be found.
 
+## v1.3.0
+
+Easier to read, and easier to start.
+
+**Text size.** More → Display now has Standard, Large and Extra large. Every
+menu, panel and reading in the app grows with it; the first-run screen offers
+the same choice before you have had to read anything small.
+
+**Day colours that cover the whole app.** The old day/night icon only
+recoloured the map — every panel, the menu and the readings along the bottom
+stayed dark — and it forgot your choice on every launch. Display → Colours now
+offers Night, Day (dark ink on warm paper, like a printed topo sheet) and Auto,
+which switches at sunrise and sunset where the map is centred, worked out
+offline. Your choice is remembered. Night vision still wins: turning it on
+always goes red-on-black.
+
+**A clearer start.** The welcome screen now says the one thing that matters
+before you lose signal — download your state — and its big button takes you
+straight there. Until you have a state, a banner on the map and the first item
+in the menu say the same, instead of a notice that disappeared after nine
+seconds. Menu headings carry a plain-words hint ("Instruments — measure,
+compass, line of sight"), and Viewshed is now called Line of sight.
+
+**Find my state.** Map packs has a Find my state button that uses your
+location to show the state you are in — or the two or three you are near the
+border of — instead of a fifty-name list. It only asks for location when you
+tap it. An empty start or destination in Get there now says what tapping it
+offers, and the map's layer chips explain themselves on hover.
+
+**Safety notices.** The first time you open the Handbook or Plants, a "Read
+this first" notice says plainly that this is not medical advice or plant
+identification: call 911 in an emergency, take a first-aid course, check with
+a professional or someone who knows local plants, and call Poison Control
+(1-800-222-1222) for a suspected poisoning. After you tap "I understand", a
+shorter warning stays at the bottom of both panels, and the field manual now
+opens with a note that it is a 2002 Army manual with outdated parts.
+
+**More of the field manual corrected.** Eleven more passages that current first
+aid overturns now carry a warning saying what to do instead: the Universal
+Edibility Test (it does not catch the plants that kill), inducing vomiting or
+giving salt water for poisoning, ice and tannic acid on burns, a blind finger
+sweep before rescue breaths instead of compressions first, pressure points
+before a tourniquet for life-threatening limb bleeding, guessing antibiotic
+doses, urine on wounds, maggot therapy, resetting dislocations, tick removal,
+and waiting for a heatstroke victim to stop sweating. The poison hemlock card
+no longer says its sap blisters skin in sunlight — that is a different plant.
+
+**Fixes.**
+- A kit item was flagged expired on its printed date; it is now good through it.
+- Standing inside a lake, Camp check measured the distance to the far shore.
+- Handbook search finds British spellings (diarrhoea, litre, haemorrhage) and
+  ignores accents.
+- Printed maps carried tomorrow's date on any US evening.
+- Find showed a Clear pin button when there was no pin.
+- With Auto colours, the switch at sunrise or sunset waits for the map to stop
+  moving rather than redrawing it mid-pan.
+- In season promised a salmon run anywhere west of Kansas; now only on the
+  Pacific slope.
+- Going to a fine grid reference (100 m or 10 m) zoomed out to the coarse view;
+  an MGRS reference with unequal digit groups is now rejected rather than
+  misread.
+- Turning a plan's stops into marks could duplicate marks already saved.
+- Elevation lookups across the antimeridian (western Aleutians) read the wrong
+  tile.
+- Exported GPX files with control characters in a name could not be re-opened.
+- A failed save left a half-written file behind; deleting a state left its
+  scratch files.
+- The Back up everything button showed an empty box instead of its icon on
+  some systems. The map's attribution line no longer grows into the legend.
+
 ## v1.2.4
 
 A full review, and what it found.

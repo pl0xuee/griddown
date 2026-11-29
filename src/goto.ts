@@ -47,6 +47,11 @@ export function parseCoord(raw: string): Coord | null {
   }
 
   // MGRS / USNG (spaces optional)
+  // Typed as two groups, they must be the same length: "18T VK 123 45678"
+  // is a dropped or misplaced digit, and stripping the spaces first used to
+  // read it as a confident 10 m square at the wrong place.
+  const groups = s.match(/[A-Za-z]\s*(\d+)\s+(\d+)\s*$/);
+  if (groups && groups[1].length !== groups[2].length) return null;
   const flat = s.replace(/\s+/g, "").toUpperCase();
   // <zone><band><two square letters><2n digits>. An ODD number of digits means
   // easting and northing disagree, which is a mis-transcription rather than a
@@ -85,9 +90,15 @@ let marker: maplibregl.Marker | null = null;
 
 /** Drop (or move) the target pin — also used by place search results. */
 /** Remove the target pin. */
+/** The Find panel's "Clear pin" button only makes sense while there is one. */
+function syncClearBtn() {
+  document.getElementById("search-clear-pin")?.classList.toggle("hidden", !marker);
+}
+
 export function clearGotoPin() {
   marker?.remove();
   marker = null;
+  syncClearBtn();
 }
 
 export function dropGotoPin(map: maplibregl.Map, lng: number, lat: number) {
@@ -95,4 +106,5 @@ export function dropGotoPin(map: maplibregl.Map, lng: number, lat: number) {
   const el = document.createElement("div");
   el.className = "goto-marker";
   marker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+  syncClearBtn();
 }

@@ -860,7 +860,11 @@ async function stopsToMarks(p: Plan) {
     return;
   }
   const existing = currentMarks().waypoints;
-  const fresh = p.stops.filter((s) => !s.wpId);
+  // "On the map" means its pin still exists, not merely that it once had one:
+  // a stop whose pin was deleted in Marks kept its wpId and could never be
+  // added back ("already on your map" while it plainly wasn't).
+  const onMap = new Set(existing.map((w) => w.id));
+  const fresh = p.stops.filter((s) => !s.wpId || !onMap.has(s.wpId));
   if (!fresh.length) {
     toast("Those stops are already on your map.");
     return;
@@ -877,11 +881,18 @@ async function stopsToMarks(p: Plan) {
     const i = fresh.indexOf(s);
     return i === -1 ? s : { ...s, wpId: added[i].id };
   });
-  replacePlan({ ...p, stops });
+  const next = { ...p, stops };
   try {
     // Two slices in one write: the plan (now carrying wpId links) and the
     // waypoints. Going through updateMarks keeps everyone else's data intact.
-    await updateMarks({ plans, waypoints: existing.concat(added) });
+    // The links go into memory only once the write has landed — set first, a
+    // failed write left stops pointing at pins that were never saved, and the
+    // next unrelated save persisted those dangling links.
+    await updateMarks({
+      plans: plans.map((x) => (x.id === next.id ? next : x)),
+      waypoints: existing.concat(added),
+    });
+    replacePlan(next);
     toast(`Added ${added.length} stop(s) to your marks.`, "success");
     // The Marks panel holds its own copy of the waypoints.
     document.dispatchEvent(new CustomEvent("griddown:marks-changed"));

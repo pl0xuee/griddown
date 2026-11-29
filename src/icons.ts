@@ -24,6 +24,11 @@ export const ICON_SUN = svg(
     `M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>`
 );
 
+/** Display settings: a large and a small letter, the universal "text size" mark. */
+export const ICON_DISPLAY = svg(
+  `<path d="M3 19L8.5 5L14 19M5.3 14h6.4"/><circle cx="18" cy="16.2" r="2.8"/><path d="M20.8 13.2V19"/>`
+);
+
 /** Night colours — shown while the map is light. */
 export const ICON_MOON = svg(`<path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z"/>`);
 

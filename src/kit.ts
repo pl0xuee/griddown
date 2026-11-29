@@ -11,7 +11,7 @@
 // and the Readiness panel counts what has lapsed — because Readiness is the one
 // screen in this app designed to be read *before* the day it matters.
 
-import { isId, isNum, isOptStr, isStr } from "./valid";
+import { isId, isNum, isTime, isOptStr, isStr } from "./valid";
 
 export type Supply = "water" | "food" | "fuel";
 
@@ -297,13 +297,28 @@ export function kitProgress(k: Kit): KitProgress {
 
 export type ExpiryState = "expired" | "soon" | "ok" | "none";
 
+/**
+ * Today, as the same UTC-midnight timestamp parseDate gives a yyyy-mm-dd.
+ *
+ * Read from the LOCAL calendar: a date printed on a packet means that day where
+ * you are. Comparing against `now` directly made an item expire at 00:00 UTC
+ * on its date — 4 pm the day before in California — and treated "use by the
+ * 29th" as already lapsed on the 29th itself.
+ */
+function todayT(now: number): number {
+  const d = new Date(now);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 export function expiryState(i: KitItem, now: number): ExpiryState {
   const t = parseDate(i.expires);
   // An unparseable date is treated as no date. The alternative — calling it
   // expired — turns one typo into a red warning that can never be cleared.
   if (t == null) return "none";
-  if (t < now) return "expired";
-  return t - now <= SOON_DAYS * DAY_MS ? "soon" : "ok";
+  const today = todayT(now);
+  // Good through the end of the printed day.
+  if (t < today) return "expired";
+  return t - today <= SOON_DAYS * DAY_MS ? "soon" : "ok";
 }
 
 /** Everything Readiness needs in one shape: the packing numbers plus what has
@@ -329,7 +344,7 @@ export function kitIssues(k: Kit, now: number): KitIssues {
     if (state === "expired") expired++;
     else if (state === "soon") soon++;
     const t = parseDate(i.expires);
-    if (t != null && t >= now && (next == null || t < next)) next = t;
+    if (t != null && t >= todayT(now) && (next == null || t < next)) next = t;
   }
   return { ...kitProgress(k), expired, soon, nextExpiry: next == null ? null : isoDate(next) };
 }
@@ -428,6 +443,6 @@ export function isKit(v: any): v is Kit {
     v.sections.every(
       (s: any) => s && isStr(s.title) && Array.isArray(s.items) && s.items.every(isKitItem)
     ) &&
-    isNum(v.t)
+    isTime(v.t)
   );
 }

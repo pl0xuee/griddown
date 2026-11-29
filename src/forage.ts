@@ -58,7 +58,8 @@ const CAUTION =
   "Never eat a wild plant or mushroom unless you have identified it with total " +
   "certainty — deadly lookalikes exist, and some of these are poisonous raw even " +
   "when you have named them right. This is a habitat guess, not identification. " +
-  "Cross-check the Plants panel before you forage.";
+  "Cross-check the Plants panel, and learn from someone who knows local plants, " +
+  "before you forage.";
 
 /**
  * What will hurt you, per plant name this module can emit.

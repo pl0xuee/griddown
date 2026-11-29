@@ -34,6 +34,11 @@
   --font-collar: "Archivo Narrow", "Helvetica Neue", Arial, sans-serif;
   --font-prose: "Public Sans", "Helvetica Neue", Arial, sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* User text size (Display panel, src/display.ts): 1, 1.15 or 1.3. Every
+     font-size below is written against it, so the type scale stays the one
+     listed under TYPE SCALE and simply grows as a whole. Map labels are drawn
+     by MapLibre and are deliberately not affected. */
+  --text-scale: 1;
 
   /* Surfaces, darkest to lightest. --surface-hud is the one that sits directly
      on the map and is deliberately the most transparent; --surface is for
@@ -129,7 +134,8 @@
      properties re-resolve wherever they are used, so overriding --cmdbar-h
      inside a media query updates --dock-h everywhere at once, with no JS and
      nothing that depends on layout having settled. */
-  --collar-h: 30px;
+  /* Grows with --text-scale (+7px at Extra large) so larger readings still fit. */
+  --collar-h: calc(30px + (var(--text-scale) - 1) * 24px);
   /* MapLibre's attribution strip sits on the dock at bottom-right and the
      legend stacks on top of it. Named once here so the three rules that need it
      cannot drift apart again.
@@ -258,7 +264,7 @@
   background: none;
   border: none;
   color: var(--type-2);
-  font-size: 24px;
+  font-size: calc(24px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
   padding: 0 4px;
@@ -407,7 +413,7 @@ h6 {
   border: 1px solid var(--rule-firm);
   background: var(--control);
   color: var(--type-2);
-  font-size: 18px;
+  font-size: calc(18px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
   pointer-events: auto;
@@ -422,13 +428,13 @@ h6 {
   line-height: 1.15;
 }
 #hud-title {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 3px;
   color: var(--label);
   font-weight: 600;
 }
 #hud-state {
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   font-weight: 600;
   letter-spacing: 0.5px;
   white-space: nowrap;
@@ -456,7 +462,7 @@ h6 {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.85;
   margin-bottom: 2px;
 }
@@ -521,7 +527,7 @@ h6 {
   background: var(--surface-hud);
   color: var(--type-loud);
   font-family: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   letter-spacing: 0.04em;
   box-shadow: var(--shadow-soft);
   cursor: pointer;
@@ -552,7 +558,7 @@ h6 {
   color: var(--type-2);
   font-family: var(--font-collar);
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   letter-spacing: 0.01em;
   cursor: pointer;
 }
@@ -613,7 +619,7 @@ body.placing-stop #route-recalc {
   border: 1px solid var(--rule);
   color: var(--type-2);
   font-family: var(--font-prose);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   text-align: center;
 }
 #plan-place-row {
@@ -629,7 +635,7 @@ body.placing-stop #route-recalc {
   color: var(--type-loud);
   font-family: var(--font-collar);
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   letter-spacing: 0.01em;
   cursor: pointer;
 }
@@ -690,7 +696,7 @@ body.placing-stop #route-recalc {
   border-bottom: 1px solid var(--rule-faint);
   color: var(--label-lift);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
@@ -701,7 +707,7 @@ body.placing-stop #route-recalc {
 }
 .legend-caret {
   transition: transform 0.2s ease;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 #map-legend.collapsed .legend-caret {
@@ -721,7 +727,7 @@ body.placing-stop #route-recalc {
      the card does not have: "Park or protected land" sets about a sixth shorter
      narrow, which is a sixth less card over the map at the same size. */
   font-family: var(--font-collar);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.3;
   /* The card can never grow past the screen. Every overlay on is sixteen rows,
      which on a short phone would otherwise run off the top — scrolling keeps the
@@ -758,7 +764,7 @@ body.placing-stop #route-recalc {
 
 .hud-sub {
   margin-top: 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 
@@ -776,7 +782,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   pointer-events: auto;
   transition: background 0.15s, border-color 0.15s;
@@ -820,7 +826,7 @@ body.placing-stop #route-recalc {
 .legend-sec {
   display: block;
   padding-bottom: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--type-quiet);
@@ -830,7 +836,7 @@ body.placing-stop #route-recalc {
    parenthetical the same weight as the thing it qualifies. */
 .lg-n {
   color: var(--type-quiet);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
 }
 /* Except this one. Everywhere else in the app a warning is the loudest thing on
    its row (see the plant list), because the reader is deciding what to avoid. */
@@ -923,7 +929,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.2px;
   text-align: center;
   cursor: pointer;
@@ -991,12 +997,12 @@ body.placing-stop #route-recalc {
 .hud-feature-name {
   font-family: var(--font-collar);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   letter-spacing: 0.01em;
 }
 .hud-feature-sub {
   font-family: var(--font-prose);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.35;
   color: var(--type-quiet);
   /* In the desktop column the line breaks once, and greedy wrapping left
@@ -1008,7 +1014,7 @@ body.placing-stop #route-recalc {
 .hud-grid--primary button {
   min-height: 42px;
   padding: 9px 9px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--type-loud);
   border-color: var(--rule-firm);
   background: var(--control-hover);
@@ -1016,7 +1022,7 @@ body.placing-stop #route-recalc {
 
 .hud-grid--quiet button {
   padding: 5px 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   background: none;
   border-color: var(--rule-faint);
@@ -1059,7 +1065,7 @@ body.placing-stop #route-recalc {
   border: 1px solid var(--rule-firm);
   background-color: var(--control);
   color: var(--type-2);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.2px;
   text-align: center;
   pointer-events: auto;
@@ -1089,7 +1095,7 @@ body.placing-stop #route-recalc {
 /* Panel headings that aren't full panels — compass, measure readout. Was only
    ever styled under #goto-head, so these inherited nothing once that box went. */
 .goto-title {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.5px;
   font-weight: 600;
   color: var(--label-lift);
@@ -1137,7 +1143,7 @@ body.placing-stop #route-recalc {
   margin-bottom: 6px;
 }
 #measure-head .ms-title {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.5px;
   font-weight: 600;
   color: var(--warn);
@@ -1153,7 +1159,7 @@ body.placing-stop #route-recalc {
   background: rgba(40, 34, 12, 0.9);
   color: var(--warn-soft);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   pointer-events: auto;
 }
@@ -1162,7 +1168,7 @@ body.placing-stop #route-recalc {
   border-color: rgba(255, 213, 74, 0.7);
 }
 #measure-stats .ms-hint {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   opacity: 0.75;
   padding: 2px 0;
 }
@@ -1171,14 +1177,14 @@ body.placing-stop #route-recalc {
 }
 .ms-big {
   font-family: var(--font-data);
-  font-size: 22px;
+  font-size: calc(22px * var(--text-scale));
   /* IBM Plex Mono ships 400/500 here — see the imports in main.ts. */
   font-weight: 500;
   color: var(--warn);
   line-height: 1.1;
 }
 .ms-sub {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.7;
   margin-top: 1px;
 }
@@ -1188,7 +1194,7 @@ body.placing-stop #route-recalc {
   gap: 10px;
   padding: 3px 0;
   border-top: 1px solid rgba(255, 213, 74, 0.15);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 .ms-row .ms-k {
   opacity: 0.7;
@@ -1212,13 +1218,13 @@ body.placing-stop #route-recalc {
   justify-content: space-between;
   gap: 10px;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-family: var(--font-data);
   color: var(--warn-soft);
 }
 .ms-prow.ms-psub {
   opacity: 0.68;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
 }
 .ms-prow.ms-los {
   margin-top: 6px;
@@ -1239,7 +1245,7 @@ body.placing-stop #route-recalc {
 /* Gap disclosure: the profile is drawn across missing data, not measured. */
 .ms-gap {
   color: var(--warn);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.35;
 }
 
@@ -1259,7 +1265,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
 }
 #marks-actions button:hover {
@@ -1273,7 +1279,7 @@ body.placing-stop #route-recalc {
   padding: 6px 2px 0;
   color: var(--type-2);
   font-family: var(--font-prose);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
 }
 #marks-record.recording {
@@ -1292,7 +1298,7 @@ body.placing-stop #route-recalc {
 }
 .mk-group {
   margin: 10px 2px 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 2px;
   font-weight: 600;
   color: var(--label);
@@ -1300,7 +1306,7 @@ body.placing-stop #route-recalc {
 }
 .mk-empty {
   opacity: 0.55;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 4px 2px;
 }
 .mk-row {
@@ -1318,14 +1324,14 @@ body.placing-stop #route-recalc {
   min-width: 0;
 }
 .mk-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mk-sub {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.6;
 }
 .mk-btn {
@@ -1335,7 +1341,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 .mk-del {
@@ -1343,12 +1349,12 @@ body.placing-stop #route-recalc {
   border: none;
   color: var(--bad-soft);
   cursor: pointer;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 /* Record-track status: what it does when idle, a live readout while running. */
 .mk-rec {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-quiet);
   padding: 8px 10px;
@@ -1362,7 +1368,7 @@ body.placing-stop #route-recalc {
   background: var(--overprint-wash);
 }
 .mk-rec-live {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 .mk-rec-dot {
   color: var(--overprint-lift);
@@ -1370,7 +1376,7 @@ body.placing-stop #route-recalc {
 }
 .mk-rec-note {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   opacity: 0.85;
 }
@@ -1412,7 +1418,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
 }
 .pn-actions button:hover {
@@ -1433,7 +1439,7 @@ body.placing-stop #route-recalc {
   background: none;
   color: var(--bad-soft);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
 }
 .pn-danger:hover {
@@ -1443,7 +1449,7 @@ body.placing-stop #route-recalc {
 .pn-group {
   margin: 14px 2px 6px;
   font-family: var(--font-collar);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 2px;
   font-weight: 600;
   color: var(--label);
@@ -1453,7 +1459,7 @@ body.placing-stop #route-recalc {
 }
 .pn-empty {
   opacity: 0.6;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.5;
   padding: 4px 2px;
 }
@@ -1479,7 +1485,7 @@ body.placing-stop #route-recalc {
 .pn-chev {
   flex: none;
   color: var(--type-quiet);
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
 }
 .pn-info {
   flex: 1;
@@ -1494,7 +1500,7 @@ body.placing-stop #route-recalc {
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
 }
 .pn-name-text {
@@ -1505,14 +1511,14 @@ body.placing-stop #route-recalc {
   text-overflow: ellipsis;
 }
 .pn-sub {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.6;
 }
 /* Provenance is a measured fact about the route — date, pack, build — so it
    takes the instrument face, like coordinates and distances do. */
 .pn-prov {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   margin-top: 2px;
 }
@@ -1523,7 +1529,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 .pn-del {
@@ -1531,7 +1537,7 @@ body.placing-stop #route-recalc {
   border: none;
   color: var(--bad-soft);
   cursor: pointer;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 /* The way back out of a detail view.
  *
@@ -1561,7 +1567,7 @@ body.placing-stop #route-recalc {
   color: var(--type-2);
   font-family: var(--font-collar);
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   letter-spacing: 0.01em;
   text-align: center;
   cursor: pointer;
@@ -1574,7 +1580,7 @@ body.placing-stop #route-recalc {
 }
 .pn-back-chev,
 .kt-back-chev {
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   line-height: 1;
   color: var(--label);
 }
@@ -1603,7 +1609,7 @@ body.placing-stop #route-recalc {
   gap: 8px;
 }
 .pn-route-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
 }
 .pn-route-btns {
@@ -1621,18 +1627,18 @@ body.placing-stop #route-recalc {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   padding: 2px 0;
   color: var(--type-2);
 }
 .pn-step span:last-child {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   flex: none;
 }
 .pn-warn {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--warn-soft);
   background: var(--warn-wash);
@@ -1641,7 +1647,7 @@ body.placing-stop #route-recalc {
   margin-bottom: 8px;
 }
 .pn-note {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-quiet);
   border: 1px dotted var(--rule);
@@ -1650,7 +1656,7 @@ body.placing-stop #route-recalc {
   margin-bottom: 8px;
 }
 .pn-notes {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.5;
   white-space: pre-wrap;
   padding: 4px 2px;
@@ -1660,7 +1666,7 @@ body.placing-stop #route-recalc {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--rule-faint);
@@ -1711,11 +1717,11 @@ body.placing-stop #route-recalc {
    in the app. */
 .pn-coord {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
 }
 .pn-role {
   font-family: var(--font-collar);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.2px;
   text-transform: uppercase;
   color: var(--label);
@@ -1733,7 +1739,7 @@ body.placing-stop #route-recalc {
 /* Medical facts are what a stranger reads off this in a hurry, so they get the
    weight of a warning rather than the greyed-out treatment of a subtitle. */
 .pn-med {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
   color: var(--warn-soft);
   margin-top: 2px;
@@ -1741,13 +1747,13 @@ body.placing-stop #route-recalc {
 /* A frequency is a measured value — instrument face, like coordinates. */
 .pn-freq {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-2);
   margin-top: 2px;
 }
 .pn-fine {
   margin-top: 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-quiet);
 }
@@ -1778,7 +1784,7 @@ body.placing-stop #route-recalc {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
 }
 .kt-actions button:hover {
@@ -1786,7 +1792,7 @@ body.placing-stop #route-recalc {
 }
 .kt-empty {
   opacity: 0.6;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.5;
   padding: 4px 2px;
 }
@@ -1795,7 +1801,7 @@ body.placing-stop #route-recalc {
 }
 .kt-fine {
   margin-top: 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-quiet);
 }
@@ -1818,18 +1824,18 @@ body.placing-stop #route-recalc {
   min-width: 0;
 }
 .kt-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
 }
 .kt-sub {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.6;
   margin-bottom: 4px;
 }
 /* A percentage is a measured value, so it takes the instrument face. */
 .kt-pct {
   font-family: var(--font-data);
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   color: var(--type-loud);
   flex: none;
 }
@@ -1856,7 +1862,7 @@ body.placing-stop #route-recalc {
   margin-top: 4px;
 }
 .kt-flag {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   letter-spacing: 0.4px;
@@ -1879,7 +1885,7 @@ body.placing-stop #route-recalc {
 .kt-supply {
   margin: 10px 0;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.5;
   border-radius: var(--radius-sm);
   border: 1px solid var(--rule-faint);
@@ -1900,7 +1906,7 @@ body.placing-stop #route-recalc {
   padding: 8px 2px;
   color: var(--label);
   font-family: var(--font-collar);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.6px;
   text-transform: uppercase;
   cursor: pointer;
@@ -1936,19 +1942,19 @@ body.placing-stop #route-recalc {
   min-width: 0;
 }
 .kt-item-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 .kt-item.have .kt-item-name {
   color: var(--type-quiet);
 }
 .kt-item-meta {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   margin-top: 2px;
 }
 .kt-note {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-quiet);
   opacity: 0.85;
@@ -1958,7 +1964,7 @@ body.placing-stop #route-recalc {
   background: none;
   border: none;
   color: var(--type-quiet);
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   line-height: 1.1;
   cursor: pointer;
   flex: none;
@@ -1972,7 +1978,7 @@ body.placing-stop #route-recalc {
   border: none;
   color: var(--type-quiet);
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   flex: none;
 }
 .kt-exp {
@@ -2000,7 +2006,7 @@ body.placing-stop #route-recalc {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
   color: #14171b;
@@ -2036,7 +2042,7 @@ body.placing-stop #route-recalc {
 .maplibregl-ctrl.maplibregl-ctrl-attrib,
 .maplibregl-ctrl-attrib a,
 .maplibregl-ctrl-attrib-button {
-  font-size: 11px;
+  font-size: 11px; /* fixed: a legal strip whose height --attrib-h is measured at 11px */
 }
 
 /* Waypoint pin marker */
@@ -2065,6 +2071,8 @@ body.nightvis #map {
 }
 
 body.nightvis #hud,
+ body.nightvis #nopack-banner,
+ body.nightvis #welcome-card,
  body.nightvis #map-legend,
  body.nightvis #route-recalc,
 body.nightvis #dock,
@@ -2084,20 +2092,20 @@ body.nightvis {
 
 
 .panel-kicker {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 3px;
   color: var(--label);
   font-weight: 600;
 }
 
 .panel-title {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
   font-weight: 600;
 }
 
 
 #states-hint {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.75;
   line-height: 1.5;
 }
@@ -2153,12 +2161,12 @@ body.nightvis {
 }
 
 .state-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
 }
 
 .state-sub {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.6;
   margin-top: 1px;
 }
@@ -2170,7 +2178,7 @@ body.nightvis {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   white-space: nowrap;
 }
@@ -2232,7 +2240,7 @@ body.nightvis {
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   line-height: 1;
   transition: background 0.15s;
 }
@@ -2252,7 +2260,7 @@ body.nightvis {
 .state-task-head {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.3px;
   opacity: 0.75;
 }
@@ -2263,13 +2271,13 @@ body.nightvis {
 
 /* The "Add terrain" affordance, shown under an installed row that has none. */
 .state-dem {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.85;
 }
 /* What a whole-pack download is currently doing — "Downloading OR pack
    (472 MB)…" versus "building it here…", which differ by twenty minutes. */
 .state-dl-status {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.7;
 }
 /* The two "add an optional layer" buttons (terrain, forest roads) share one
@@ -2285,7 +2293,7 @@ body.nightvis {
   background: none;
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   text-align: center;
   cursor: pointer;
 }
@@ -2352,7 +2360,7 @@ body.kbd-open .ask-card {
 }
 .ask-message {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   line-height: 1.6;
 }
 .ask-row {
@@ -2369,7 +2377,7 @@ body.kbd-open .ask-card {
   background: none;
   color: var(--type);
   font-family: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 .ask-btn--go {
@@ -2415,11 +2423,11 @@ body.kbd-open .ask-card {
 .ask-choice-label {
   font-family: var(--font-collar);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   letter-spacing: 0.01em;
 }
 .ask-choice-detail {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
   color: var(--type-quiet);
 }
@@ -2454,19 +2462,19 @@ body.kbd-open .ask-card {
 }
 
 .welcome-mark {
-  font-size: 34px;
+  font-size: calc(34px * var(--text-scale));
   color: var(--label);
 }
 
 #welcome-card h1 {
   margin: 6px 0 2px;
-  font-size: 30px;
+  font-size: calc(30px * var(--text-scale));
   letter-spacing: 2px;
 }
 
 .welcome-tag {
   color: var(--label);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   letter-spacing: 2px;
   margin: 0 0 16px;
   text-transform: uppercase;
@@ -2479,7 +2487,7 @@ body.kbd-open .ask-card {
    back with `text-align: center !important`. Excluding them here is what that
    !important was standing in for. */
 #welcome-card p:not(.welcome-tag):not(.welcome-fine) {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   line-height: 1.6;
   opacity: 0.9;
   text-align: left;
@@ -2487,14 +2495,14 @@ body.kbd-open .ask-card {
 
 .welcome-list {
   text-align: left;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   line-height: 1.7;
   padding-left: 18px;
   opacity: 0.92;
 }
 
 .welcome-fine {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.55;
   margin-top: 16px;
 }
@@ -2507,7 +2515,7 @@ body.kbd-open .ask-card {
   background: var(--control-weak);
   color: var(--type-loud);
   font-family: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   letter-spacing: 1px;
   cursor: pointer;
 }
@@ -2544,7 +2552,7 @@ body.kbd-open .ask-card {
 
 .hb-title {
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   color: var(--label-lift);
   cursor: pointer;
@@ -2560,7 +2568,7 @@ body.kbd-open .ask-card {
 
 .hb-body {
   padding: 0 12px 12px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   /* 1.7 rather than 1.6: these run to several hundred words and are read in bad
      light, and the extra leading is what stops a wall of bullets closing up. */
   line-height: 1.7;
@@ -2587,7 +2595,7 @@ body.kbd-open .ask-card {
 .hb-group {
   flex: none;
   margin: 12px 2px 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 2px;
   font-weight: 600;
   color: var(--label);
@@ -2605,7 +2613,7 @@ body.kbd-open .ask-card {
 .hb-empty {
   flex: none;
   opacity: 0.6;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 10px;
 }
 .hb-body p {
@@ -2628,7 +2636,7 @@ body.kbd-open .ask-card {
 .hb-head {
   margin: 12px 0 5px;
   font-family: var(--font-collar);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.6px;
   text-transform: uppercase;
   color: var(--label-lift);
@@ -2666,7 +2674,7 @@ body.kbd-open .ask-card {
      title, and a full 10px of air made them two separate things. */
   margin: -4px 0 0;
   padding: 0 12px 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.55;
   color: var(--type-quiet);
 }
@@ -2679,10 +2687,61 @@ body.kbd-open .ask-card {
   color: var(--type-2);
 }
 
+/* First-open safety notice in the Handbook and Plants panels. */
+.first-caution {
+  flex: none;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 90, 90, 0.45);
+  background: rgba(255, 90, 90, 0.08);
+  color: var(--type);
+  font-size: calc(12.5px * var(--text-scale));
+  line-height: 1.5;
+}
+.first-caution .fc-head {
+  font-weight: 700;
+  color: var(--bad-soft);
+  margin-bottom: 4px;
+}
+.first-caution p,
+.first-caution ul {
+  margin: 0 0 6px;
+}
+.first-caution ul {
+  padding-left: 18px;
+}
+.first-caution .fc-ok {
+  width: 100%;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule-firm);
+  background: var(--control-weak);
+  color: var(--type-loud);
+  font-family: inherit;
+  font-size: calc(13px * var(--text-scale));
+  font-weight: 600;
+  cursor: pointer;
+}
+.hb-manual-note {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--bad-soft);
+  color: var(--type-2);
+  font-size: calc(11.5px * var(--text-scale));
+  line-height: 1.5;
+}
+
+/* While the first-open notice is up it already says all of this; showing both
+   left room for one handbook row (and no plants at all) at Extra large. */
+.first-caution:not(.hidden) ~ #handbook-disclaimer,
+.first-caution:not(.hidden) ~ .pl-caution {
+  display: none;
+}
+
 #handbook-disclaimer {
   flex: none;
-  font-size: 11px;
-  opacity: 0.55;
+  font-size: calc(11px * var(--text-scale));
+  opacity: 0.85;
   line-height: 1.5;
   border-top: 1px solid var(--rule);
   padding-top: 8px;
@@ -2690,7 +2749,7 @@ body.kbd-open .ask-card {
 
 #sky-sub {
   flex: none;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.7;
 }
 
@@ -2709,7 +2768,7 @@ body.kbd-open .ask-card {
 }
 .sky-block h4 {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   letter-spacing: 1px;
   color: var(--label);
 }
@@ -2719,7 +2778,7 @@ body.kbd-open .ask-card {
 .sky-row {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   padding: 4px 0;
   border-bottom: 1px solid var(--rule-faint);
 }
@@ -2731,7 +2790,7 @@ body.kbd-open .ask-card {
 }
 .sky-daylen {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   opacity: 0.85;
 }
 
@@ -2776,7 +2835,7 @@ button {
      The 44pt floor is kept by the target reaching up rather than by the strip
      standing taller — see #coords below. */
   :root {
-    --collar-h: 38px;
+    --collar-h: calc(38px + (var(--text-scale) - 1) * 24px);
   }
 
   /* The grid reference keeps its 44pt of touchable height on a 38pt strip by
@@ -2792,7 +2851,7 @@ button {
      `overflow: hidden` so the lat/long can ellipsize, and that clipped a
      pseudo-element reaching past its edge to nothing at all. */
   #coords {
-    --reach: calc(45px - var(--collar-h));
+    --reach: max(0px, calc(45px - var(--collar-h)));
     position: relative;
     /* Negative top margin against the collar's `align-items: stretch`: the
        stretched height becomes the strip plus --reach. */
@@ -3117,7 +3176,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   padding: 10px 16px;
   border-radius: var(--radius-sm);
   font-family: var(--font-prose);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--type);
   background: var(--surface-hud);
   border: 1px solid var(--rule-hot);
@@ -3235,7 +3294,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
@@ -3319,7 +3378,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   color: var(--type-quiet);
 }
 #collar-elev .ce-mark {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 #collar-elev .ce-v {
@@ -3354,7 +3413,8 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
      is the number the .cmd min-height below is a backstop for, and the two
      agreeing is what keeps the visible target legal. */
   :root {
-    --cmdbar-h: 44px;
+    /* +7px at Extra large: the glyph and label grow with the text. */
+    --cmdbar-h: calc(44px + (var(--text-scale) - 1) * 24px);
   }
 
   /* Find / Get there / Plan / Kit already sit in the command bar, permanently,
@@ -3447,7 +3507,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
     background: var(--wash);
   }
   .cmd-glyph {
-    font-size: 18px;
+    font-size: calc(18px * var(--text-scale));
     line-height: 1;
   }
   .cmd-label {
@@ -3455,7 +3515,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
     line-height: 1;
     /* One line, always. The button's height is fixed by the bar, so a second
        line does not make the button taller — it pushes the label off the
@@ -3503,7 +3563,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   flex: none;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 600;
   line-height: 1.5;
   margin-bottom: 10px;
@@ -3532,7 +3592,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -3553,18 +3613,18 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   min-width: 0;
 }
 .rd-label {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 600;
   color: var(--type-2);
 }
 .rd-detail {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   opacity: 0.85;
   margin-top: 2px;
 }
 .rd-fix {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   margin-top: 4px;
   padding-left: 8px;
@@ -3573,13 +3633,13 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .rd-empty {
   opacity: 0.6;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 10px 2px;
 }
 
 #print-hint,
 #print-fine {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   opacity: 0.65;
 }
@@ -3597,7 +3657,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   gap: 4px;
 }
 .print-field span {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.08em;
   opacity: 0.6;
 }
@@ -3614,7 +3674,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   border-radius: var(--radius-sm);
   color: var(--type);
   font-family: inherit;
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   padding: 9px 26px 9px 10px;
 }
 .print-field select option {
@@ -3627,7 +3687,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: rgba(45, 70, 45, 0.9);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   cursor: pointer;
 }
@@ -3640,7 +3700,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 #print-status {
   min-height: 16px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-2);
 }
 
@@ -3681,7 +3741,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   gap: 8px;
 }
 .card-title {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3702,7 +3762,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: none;
   border: none;
   color: var(--type-2);
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
   padding: 0 2px;
@@ -3710,12 +3770,12 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .card-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 .card-label {
   margin-top: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--type-quiet);
@@ -3727,7 +3787,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   margin-top: 5px;
 }
 .card-chip {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   background: var(--wash-firm);
@@ -3740,7 +3800,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .card-caveat {
   margin-top: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-quiet);
 }
@@ -3751,7 +3811,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   margin-top: 6px;
   padding-left: 8px;
   border-left: 2px solid var(--warn-soft);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--warn-soft);
 }
@@ -3769,7 +3829,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 .card-actions button {
   flex: 1 1 0;
   padding: 8px 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   border-radius: var(--radius-sm);
   border: 1px solid var(--rule-firm);
   background: var(--wash);
@@ -3794,7 +3854,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .card-reasons li {
   margin-bottom: 5px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-2);
 }
@@ -3804,12 +3864,12 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   margin-top: 9px;
 }
 .season-item .si-icon {
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   flex: 0 0 auto;
   line-height: 1.4;
 }
 .season-item .si-body {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-2);
 }
@@ -3837,12 +3897,12 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-2);
 }
 .land-manager {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 
@@ -3868,11 +3928,11 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 .land-rule .lr-v {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-2);
 }
 .land-rule.no .lr-v { color: var(--bad); }
@@ -3903,20 +3963,20 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .lake-row:hover { background: rgba(56, 214, 255, 0.16); }
 .lake-name {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .lake-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   font-variant-numeric: tabular-nums;
 }
 .lake-empty {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--type-quiet);
 }
 
@@ -3960,13 +4020,13 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .fish-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   text-transform: capitalize;
 }
 .fish-label {
   margin-top: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--type-quiet);
@@ -3978,7 +4038,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   margin-top: 5px;
 }
 .fish-sp {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   background: rgba(56, 214, 255, 0.14);
@@ -3987,18 +4047,18 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 }
 .fish-note {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--warn);
 }
 .fish-method {
   margin-top: 9px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-2);
 }
 .fish-drink {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-quiet);
 }
@@ -4007,14 +4067,14 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   border: none;
   color: var(--layer-water);
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   padding: 0;
   cursor: pointer;
   text-decoration: underline;
 }
 .fish-caveat {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-quiet);
 }
@@ -4026,7 +4086,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 .fish-actions button {
   flex: 1 1 0;
   padding: 8px 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   border-radius: var(--radius-sm);
   border: 1px solid rgba(56, 214, 255, 0.45);
   background: rgba(56, 214, 255, 0.12);
@@ -4084,7 +4144,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   top: 4px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   color: var(--bad-lift);
 }
@@ -4105,14 +4165,14 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: calc(22px * var(--text-scale));
   /* 500, not 600: this is set in IBM Plex Mono, which ships 400/500 only. At
      600 the heading you steer by was being faked from the 400 face. */
   font-weight: 500;
   color: var(--type-loud);
 }
 #compass-note {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   opacity: 0.65;
   margin-top: 6px;
@@ -4121,7 +4181,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
 /* The declination line is a navigation fact, not a status message — it stays
    readable where the note below it is deliberately faint. */
 #compass-dec {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   margin-top: 8px;
   padding-top: 8px;
@@ -4160,7 +4220,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: var(--surface-sunk);
   color: var(--type-loud);
   font-family: inherit;
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
 }
 #search-input:focus,
 #plants-search:focus,
@@ -4196,7 +4256,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: rgba(255, 255, 255, 0.03);
   color: var(--type);
   font-family: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
   text-align: left;
 }
@@ -4205,19 +4265,67 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: var(--control-weak);
 }
 .sh-kind {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.55;
   flex: none;
 }
 .search-empty {
   opacity: 0.6;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   padding: 10px 2px;
 }
 #search-fine {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   opacity: 0.55;
   line-height: 1.5;
+}
+
+#states-find-row {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+#states-find-row #states-search {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+#states-locate {
+  flex: none;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule-firm);
+  background: var(--control-weak);
+  color: var(--type-loud);
+  font-family: inherit;
+  font-size: calc(13px * var(--text-scale));
+  cursor: pointer;
+  white-space: nowrap;
+}
+#states-locate:hover {
+  border-color: var(--rule-hot);
+}
+.states-near {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 2px 2px 6px;
+  color: var(--type-2);
+  font-size: calc(12px * var(--text-scale));
+}
+.states-near-all {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--type-loud);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+#states-locate:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 #states-import {
@@ -4227,7 +4335,7 @@ body .maplibregl-ctrl-group button.gd-busy .gd-loc-svg {
   background: none;
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   flex: none;
 }
@@ -4245,6 +4353,7 @@ body.battery.nightvis #map {
     contrast(1.05);
 }
 body.battery #hud,
+ body.battery #nopack-banner,
  body.battery #map-legend,
  body.battery #route-recalc,
 body.battery #dock,
@@ -4252,6 +4361,8 @@ body.battery .maplibregl-ctrl {
   filter: brightness(0.7);
 }
 body.battery.nightvis #hud,
+ body.battery.nightvis #nopack-banner,
+ body.battery.nightvis #welcome-card,
  body.battery.nightvis #map-legend,
  body.battery.nightvis #route-recalc,
 body.battery.nightvis #dock,
@@ -4263,7 +4374,7 @@ body.battery.nightvis .maplibregl-ctrl {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
 }
 .rt-btns {
   display: grid;
@@ -4278,7 +4389,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   text-align: center;
 }
@@ -4300,7 +4411,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: rgba(20, 40, 55, 0.5);
 }
 .rt-dist {
-  font-size: 22px;
+  font-size: calc(22px * var(--text-scale));
   font-weight: 600;
   color: var(--layer-water);
 }
@@ -4334,7 +4445,7 @@ body.battery.nightvis .maplibregl-ctrl {
 /* Deliberately always visible on a result: this is an overview, not navigation. */
 .rt-disclaimer {
   color: var(--type-quiet);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
   border-top: 1px dotted var(--rule);
   padding-top: 7px;
@@ -4343,7 +4454,7 @@ body.battery.nightvis .maplibregl-ctrl {
 /* Quiet note under a route result — smaller than a warning, not a disclaimer. */
 .rt-fine {
   color: var(--type-quiet);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
 }
 
@@ -4373,20 +4484,20 @@ body.battery.nightvis .maplibregl-ctrl {
   background: rgba(22, 40, 55, 0.55);
 }
 .rt-slot-k {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--type-quiet);
 }
 .rt-slot-v {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   word-break: break-word;
 }
 .rt-slot.set .rt-slot-v {
   color: var(--type-2);
 }
 .rt-slot-c {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   font-variant-numeric: tabular-nums;
 }
@@ -4403,7 +4514,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: none;
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 .rt-swap:hover {
@@ -4414,7 +4525,7 @@ body.battery.nightvis .maplibregl-ctrl {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
 }
 .rt-back {
@@ -4427,7 +4538,7 @@ body.battery.nightvis .maplibregl-ctrl {
   border: 1px solid var(--rule);
   background: none;
   color: var(--type-2);
-  font-size: 18px;
+  font-size: calc(18px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
 }
@@ -4447,7 +4558,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: none;
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
   min-width: 0;
 }
@@ -4464,7 +4575,7 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 /* Section label between Pins and Places. */
 .rt-sec-h {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--type-quiet);
@@ -4486,7 +4597,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   text-align: left;
   cursor: pointer;
 }
@@ -4499,14 +4610,14 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .rt-hit-sub {
   flex: none;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rt-hint {
   color: var(--type-quiet);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
 }
 
@@ -4518,7 +4629,7 @@ body.battery.nightvis .maplibregl-ctrl {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   letter-spacing: 0.4px;
 }
@@ -4563,22 +4674,22 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .mv-popup .maplibregl-popup-close-button {
   color: var(--type-2);
-  font-size: 18px;
+  font-size: calc(18px * var(--text-scale));
 }
 .mv-title {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   letter-spacing: 0.3px;
 }
 .mv-class {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   margin: 2px 0 7px;
 }
 .mv-veh {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   padding: 2px 0;
   border-top: 1px dotted var(--rule);
 }
@@ -4588,12 +4699,12 @@ body.battery.nightvis .maplibregl-ctrl {
   white-space: nowrap;
 }
 .mv-none {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--bad-soft);
 }
 .mv-extra {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   line-height: 1.4;
 }
@@ -4603,7 +4714,7 @@ body.battery.nightvis .maplibregl-ctrl {
   margin-top: 7px;
   padding-top: 6px;
   border-top: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
   color: var(--warn-soft);
 }
@@ -4621,7 +4732,7 @@ body.battery.nightvis .maplibregl-ctrl {
 
 #mesh-status {
   flex: none;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   padding-bottom: 8px;
   border-bottom: 1px solid var(--rule);
@@ -4640,7 +4751,7 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .mesh-intro,
 .mesh-empty {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-2);
 }
@@ -4652,7 +4763,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
 }
 .mesh-go {
@@ -4704,19 +4815,19 @@ body.battery.nightvis .maplibregl-ctrl {
   min-width: 0;
 }
 .mesh-name {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mesh-meta {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   margin-top: 2px;
 }
 .mesh-fine {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.4;
   color: var(--type-quiet);
   border-top: 1px dotted var(--rule);
@@ -4724,7 +4835,7 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .mesh-label {
   display: block;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
   letter-spacing: 0.5px;
 }
@@ -4739,7 +4850,7 @@ body.battery.nightvis .maplibregl-ctrl {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid rgba(0, 224, 255, 0.3);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 600;
   color: var(--layer-water);
   letter-spacing: 0.3px;
@@ -4756,7 +4867,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
 }
@@ -4812,7 +4923,7 @@ body.battery.nightvis .maplibregl-ctrl {
   align-items: center;
   justify-content: center;
   height: 22px;
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   line-height: 1;
 }
 /* The icons themselves are drawn (src/icons.ts) rather than typed, so they are
@@ -4823,7 +4934,7 @@ body.battery.nightvis .maplibregl-ctrl {
   height: 20px;
 }
 .hud-icon-label {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.2px;
   line-height: 1;
   opacity: 0.85;
@@ -4852,7 +4963,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 .search-alt:hover {
@@ -4998,7 +5109,7 @@ body.battery.nightvis .maplibregl-ctrl {
     min-height: 44px;
     padding: 8px 6px;
     text-align: center;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     border-radius: var(--radius-sm);
   }
   /* The range picker takes the tile height and nothing else — the centring and
@@ -5007,7 +5118,7 @@ body.battery.nightvis .maplibregl-ctrl {
      what once slid "Range 15 mi" underneath the caret. */
   .hud-grid select {
     min-height: 44px;
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     border-radius: var(--radius-sm);
   }
   /* An author `display` here beats the UA sheet's `[hidden] { display: none }`,
@@ -5099,7 +5210,7 @@ body.battery.nightvis .maplibregl-ctrl {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 .pl-group:first-child { margin-top: 2px; }
@@ -5121,22 +5232,22 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .pl-row:hover { border-color: var(--rule-hot); }
 .pl-row-body { flex: 1; min-width: 0; }
-.pl-row-name { display: block; font-size: 13px; color: var(--type-loud); }
+.pl-row-name { display: block; font-size: calc(13px * var(--text-scale)); color: var(--type-loud); }
 .pl-row-sci {
   display: block;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-style: italic;
   color: var(--type-quiet);
 }
 .pl-row-warn {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--bad-soft);
 }
 .pl-row-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .pl-here {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   letter-spacing: 0.06em;
   color: var(--good);
 }
@@ -5153,7 +5264,7 @@ body.battery.nightvis .maplibregl-ctrl {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
   opacity: 0.5;
 }
 
@@ -5165,7 +5276,7 @@ body.battery.nightvis .maplibregl-ctrl {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   white-space: nowrap;
 }
 .pl-deadly { background: rgba(255, 90, 90, 0.22); color: var(--bad); }
@@ -5184,7 +5295,7 @@ body.battery.nightvis .maplibregl-ctrl {
   background: var(--control);
   color: var(--type-2);
   font-family: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 .pl-back:hover { border-color: var(--rule-hot); }
@@ -5194,10 +5305,10 @@ body.battery.nightvis .maplibregl-ctrl {
   justify-content: space-between;
   gap: 10px;
 }
-.pl-title { font-size: 18px; color: var(--type-loud); }
+.pl-title { font-size: calc(18px * var(--text-scale)); color: var(--type-loud); }
 .pl-sci {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-style: italic;
   color: var(--type-quiet);
 }
@@ -5209,7 +5320,7 @@ body.battery.nightvis .maplibregl-ctrl {
 }
 .pl-fig figcaption {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 
@@ -5231,20 +5342,20 @@ body.battery.nightvis .maplibregl-ctrl {
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px dashed var(--rule-firm);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-quiet);
 }
 
 .pl-section { margin-top: 14px; }
-.pl-section p { margin: 0; font-size: 13px; line-height: 1.5; }
+.pl-section p { margin: 0; font-size: calc(13px * var(--text-scale)); line-height: 1.5; }
 .pl-h {
   margin-bottom: 5px;
   font-family: var(--font-collar);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--type-quiet);
 }
 
@@ -5285,11 +5396,11 @@ body.battery.nightvis .maplibregl-ctrl {
 .pl-look:hover { border-color: var(--rule-hot); }
 .pl-look--deadly { border-color: rgba(255, 90, 90, 0.5); }
 .pl-look-body { flex: 1; min-width: 0; }
-.pl-look-name { display: block; font-size: 13px; color: var(--type-loud); margin-bottom: 3px; }
+.pl-look-name { display: block; font-size: calc(13px * var(--text-scale)); color: var(--type-loud); margin-bottom: 3px; }
 .pl-look-tell {
   display: block;
   margin-top: 5px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.45;
   color: var(--type-2);
 }
@@ -5297,7 +5408,7 @@ body.battery.nightvis .maplibregl-ctrl {
 .pl-note,
 .pl-empty {
   margin: 4px 0 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--type-quiet);
 }
@@ -5310,11 +5421,398 @@ body.battery.nightvis .maplibregl-ctrl {
   border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 90, 90, 0.35);
   background: rgba(255, 90, 90, 0.06);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   line-height: 1.5;
   color: var(--bad-soft);
+  /* At Extra large the full caution ran under the bottom bar. Cap it and let
+     it scroll, so the plant list keeps most of the panel. */
+  max-height: 28vh;
+  overflow-y: auto;
 }
 
+
+
+
+/* DAY COLOURS (Display → Colours → Day, or Auto by daylight).
+   Dark ink on warm paper — the printed sheet the night console is modelled
+   on. Every surface in the app is drawn from the tokens in :root, so swapping
+   them here turns the menu, panels, collar and command bar light together;
+   the map style follows from main.ts. Status and layer colours are darkened,
+   not just kept: the night yellows and cyans that read on black wash out on
+   paper. Body text clears WCAG AA (4.5:1) against --surface; --type-quiet is
+   ~5.9:1. Night vision outranks all of this (see body.nightvis). */
+body.day {
+  --surface-sunk: rgba(234, 230, 220, 0.94);
+  --surface-hud: rgba(250, 248, 243, 0.95);
+  --surface: rgba(250, 248, 243, 0.985);
+  --surface-solid: #faf8f3;
+  --control: rgba(255, 255, 255, 0.92);
+  --control-hover: rgba(240, 236, 227, 0.97);
+  --control-weak: rgba(196, 192, 182, 0.55);
+  --control-on: rgba(221, 228, 238, 0.97);
+
+  --rule-faint: rgba(29, 32, 38, 0.08);
+  --rule: rgba(29, 32, 38, 0.14);
+  --rule-firm: rgba(29, 32, 38, 0.24);
+  --rule-hot: rgba(29, 32, 38, 0.4);
+  --rule-hotter: rgba(29, 32, 38, 0.62);
+
+  --wash: rgba(29, 32, 38, 0.05);
+  --wash-firm: rgba(29, 32, 38, 0.1);
+
+  --type-loud: #0b0d10;
+  --type: #1b1e24;
+  --type-2: #2b3038;
+  --type-quiet: #5a626d;
+  --label: #4a5360;
+  --label-lift: #323943;
+
+  --ok: #0a5fc2;
+  --good: #1d7a31;
+  --good-wash: rgba(29, 122, 49, 0.12);
+  --good-wash-firm: rgba(29, 122, 49, 0.2);
+  --warn: #8a5c00;
+  --warn-soft: #6b4700;
+  --warn-wash: rgba(214, 160, 0, 0.2);
+  --bad: #c21f1f;
+  --bad-soft: #962626;
+  --bad-lift: #d12a2a;
+
+  --layer-forage: #2c7a2c;
+  --layer-camp: #965a00;
+  --layer-season: #1d6c87;
+  --layer-water: #0a6a8c;
+
+  --overprint-lift: #c4126b;
+  --overprint-casing: #ffffff;
+  --overprint-wash: rgba(232, 23, 127, 0.12);
+
+  --shadow: 0 4px 18px rgba(40, 34, 20, 0.18);
+  --shadow-soft: 0 2px 10px rgba(40, 34, 20, 0.16);
+  --shadow-deep: 0 6px 24px rgba(40, 34, 20, 0.22);
+
+  color-scheme: light;
+}
+
+
+/* The few surfaces still painted with a literal night colour rather than a
+   token — each one a tinted dark card that would sit as a black hole on paper. */
+body.day #map { background: #e9e5dc; }
+body.day #measure-open.on { background: rgba(214, 160, 0, 0.3); color: var(--type-loud); }
+body.day #measure-readout,
+body.day #fish-box,
+body.day #compass-box { background: var(--surface); }
+body.day .ms-actions button { background: var(--warn-wash); color: var(--type); }
+body.day .ms-actions button:hover { background: rgba(214, 160, 0, 0.34); }
+body.day #marks-record.recording { background: rgba(194, 31, 31, 0.12); }
+body.day #print-export { background: var(--good); border-color: var(--good); color: #fff; }
+body.day #print-export:hover { background: #17662a; }
+body.day .rt-summary,
+body.day .rt-slot.set { background: rgba(10, 95, 194, 0.08); }
+body.day .rt-slot:hover { background: var(--control-hover); }
+body.day .mesh-node { background: var(--control); }
+body.day .camp-verdict.poor { color: #b4520a; }
+/* "Off" is shown at half opacity. On black that dims; on paper it bleaches
+   grey type to near-invisible, so day mode keeps more of it. */
+body.day .res-chip.off,
+body.day .hud-icon.off { opacity: 0.68; }
+
+
+/* ---- First-run and start-here (index.html #welcome, #nopack-*) ---- */
+#welcome-card {
+  max-height: 100%;
+  overflow-y: auto;
+}
+.welcome-steps {
+  margin: 0 0 18px;
+  padding-left: 22px;
+  text-align: left;
+  font-size: calc(14px * var(--text-scale));
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.welcome-steps li::marker {
+  font-family: var(--font-data);
+  color: var(--label);
+}
+.welcome-size {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+}
+.welcome-size .display-seg button {
+  min-height: 62px;
+}
+.welcome-size-h {
+  font-family: var(--font-collar);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: calc(11px * var(--text-scale));
+  color: var(--type-quiet);
+}
+.welcome-size-note {
+  font-size: calc(12px * var(--text-scale));
+  color: var(--type-quiet);
+}
+/* The primary action, full width and filled: on a first run there is exactly
+   one thing to do, and it should look like it. */
+#welcome-start {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  background: var(--good);
+  border-color: var(--good);
+  /* The solid surface colour, not white: night's green is light enough that
+     white on it fails contrast, day's is dark enough that near-black would. */
+  color: var(--surface-solid);
+  font-weight: 600;
+}
+#welcome-start:hover {
+  background: var(--good);
+  filter: brightness(1.08);
+}
+#welcome-skip {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  border: none;
+  background: none;
+  color: var(--type-2);
+  font-family: inherit;
+  font-size: calc(14px * var(--text-scale));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* On the map while the only map is the overview. Top centre, clear of the
+   zoom controls on the right and the Dynamic Island above. */
+#nopack-banner {
+  position: absolute;
+  z-index: 15;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 12px;
+  right: 64px;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--good);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--type);
+  font-family: var(--font-prose);
+  font-size: calc(14px * var(--text-scale));
+  text-align: left;
+  cursor: pointer;
+}
+#nopack-banner b {
+  color: var(--type-loud);
+}
+.nopack-go {
+  flex: none;
+  font-size: calc(22px * var(--text-scale));
+  line-height: 1;
+  color: var(--good);
+}
+/* A panel covers the banner's spot; hide it rather than stack under. */
+body:has(.panel:not(.hidden)) #nopack-banner,
+body:has(.card-box:not(.hidden)) #nopack-banner,
+body:has(#compass-box:not(.hidden)) #nopack-banner,
+body:has(#fish-box:not(.hidden)) #nopack-banner,
+body:has(#measure-readout:not(.hidden)) #nopack-banner {
+  display: none;
+}
+/* On a phone the opened menu is a full-height sheet the banner would sit on.
+   The desktop sidebar can carry the same class but never covers the banner. */
+@media (max-width: 700px) {
+  body:has(#hud.sheet-full) #nopack-banner {
+    display: none;
+  }
+}
+/* Desktop: start after the sidebar rather than over it. */
+@media (min-width: 701px) {
+  #nopack-banner {
+    left: 290px;
+  }
+}
+
+/* The menu's first item while no state is installed. */
+.hud-feature--start {
+  display: none;
+  border-color: var(--good);
+  background: var(--good-wash-firm);
+}
+body.no-pack .hud-feature--start {
+  display: flex;
+}
+
+/* Plain words beside each in-world group heading, so "Instruments" or "Off
+   the land" says what is in it without losing the sheet's voice. */
+.hud-sub-hint {
+  margin-left: 8px;
+  font-family: var(--font-prose);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--type-quiet);
+  opacity: 0.9;
+}
+
+/* ---- Display panel: text size and colours (src/display.ts) ---- */
+.display-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.display-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.display-h {
+  font-size: calc(11px * var(--text-scale));
+  color: var(--type-quiet);
+}
+/* Three equal choices in a row. Each face shows the thing it sets — the "Aa"
+   at its own size, a swatch of the colours — so the choice can be made
+   without reading the words. */
+.display-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.display-seg button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 72px;
+  padding: 10px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule-firm);
+  background: var(--control);
+  color: var(--type-2);
+  font-family: var(--font-prose);
+  font-size: calc(13px * var(--text-scale));
+  line-height: 1.15;
+  cursor: pointer;
+}
+.display-seg button:hover {
+  background: var(--control-hover);
+}
+.display-seg button[aria-pressed="true"] {
+  background: var(--control-on);
+  border-color: var(--type-loud);
+  box-shadow: inset 0 0 0 1px var(--type-loud);
+  color: var(--type-loud);
+  font-weight: 600;
+}
+/* Sample sizes are set inline in index.html and deliberately NOT scaled by
+   --text-scale: they are the preview of what each step looks like. */
+.display-aa {
+  font-family: var(--font-prose);
+  font-weight: 600;
+  line-height: 1;
+}
+.display-swatch {
+  width: 34px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--rule-hot);
+}
+.display-swatch--night {
+  background: linear-gradient(135deg, #111317 50%, #e8ebef 50% 58%, #111317 58%);
+}
+.display-swatch--day {
+  background: linear-gradient(135deg, #f6f3ec 50%, #1d2026 50% 58%, #f6f3ec 58%);
+}
+.display-swatch--auto {
+  background: linear-gradient(90deg, #f6f3ec 50%, #111317 50%);
+}
+.display-note {
+  font-size: calc(12px * var(--text-scale));
+  color: var(--type-quiet);
+  line-height: 1.45;
+}
+/* Night vision and Battery saver as labelled switches: the menu icons say
+   nothing about what they do, so here each gets a sentence. */
+.display-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule-firm);
+  background: var(--control);
+  color: var(--type);
+  font-family: var(--font-prose);
+  text-align: left;
+  cursor: pointer;
+}
+.display-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: calc(12px * var(--text-scale));
+  color: var(--type-quiet);
+  line-height: 1.35;
+}
+.display-switch-text b {
+  font-size: calc(14px * var(--text-scale));
+  color: var(--type);
+  font-weight: 600;
+}
+.display-knob {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--control-weak);
+  border: 1px solid var(--rule-hot);
+  transition: background 0.15s;
+}
+.display-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--type-2);
+  transition: transform 0.15s;
+}
+.display-switch[aria-pressed="true"] .display-knob {
+  background: var(--good);
+  border-color: var(--good);
+}
+.display-switch[aria-pressed="true"] .display-knob::after {
+  transform: translateX(18px);
+  background: #fff;
+}
 
 /* =========================================================================
    Type roles — deliberately LAST.
@@ -5343,7 +5841,8 @@ body.battery.nightvis .maplibregl-ctrl {
 .rt-sec-h,
 .print-field span,
 .sh-kind,
-.welcome-tag {
+.welcome-tag,
+.display-h {
   font-family: var(--font-collar);
   font-weight: 600;
   text-transform: uppercase;

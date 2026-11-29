@@ -2,6 +2,8 @@ import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "./toast";
+import { getFix } from "./geoloc";
+import { statesAt } from "./statesat";
 import { fmtAge, DAY } from "./readiness";
 import { keepAwake } from "./wakelock";
 import { esc as escapeHtml } from "./esc";
@@ -130,7 +132,42 @@ export async function initStateLibrary(cb: (t: SwitchTarget) => void) {
     });
   }
 
-  document.getElementById("states-search")?.addEventListener("input", render);
+  document.getElementById("states-search")?.addEventListener("input", () => {
+    nearby = null; // typing means they know what they want
+    render();
+  });
+  // A new user's first question is "which one is mine?" — answer it from the
+  // device's location rather than make them scroll fifty names. Only on a tap,
+  // so opening the panel never springs a location prompt on anyone.
+  const locBtn = document.getElementById("states-locate") as HTMLButtonElement | null;
+  locBtn?.addEventListener("click", async () => {
+    const label = locBtn.innerHTML;
+    locBtn.disabled = true;
+    locBtn.textContent = "Locating…";
+    try {
+      const f = await getFix();
+      const found = statesAt(catalog, f.lng, f.lat);
+      if (!found.length) {
+        toast("You don't seem to be inside a US state — search for one instead.", "info");
+      } else {
+        nearby = found.map((s) => s.abbr);
+        const search = document.getElementById("states-search") as HTMLInputElement | null;
+        if (search) search.value = "";
+        render();
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast(
+        msg === "permission denied"
+          ? "Location is off for GridDown — search for your state instead."
+          : "Couldn't get your location — search for your state instead.",
+        "info"
+      );
+    } finally {
+      locBtn.disabled = false;
+      locBtn.innerHTML = label;
+    }
+  });
   document.getElementById("states-import")?.addEventListener("click", () => void importPack());
   render();
 
@@ -198,6 +235,9 @@ function estDemMB(bbox: [number, number, number, number]): number {
   return Math.round((cols * rows * 1.33 * 110) / 1000);
 }
 
+/** Set by "Find my state": the abbreviations to show, or null for all. */
+let nearby: string[] | null = null;
+
 function render() {
   const list = document.getElementById("states-list");
   if (!list) return;
@@ -211,15 +251,28 @@ function render() {
   // so returning 0 for that group leaves it untouched.
   const have = (s: StateEntry) => (installed.has(s.abbr) ? 0 : 1);
   const got = (s: StateEntry) => packInfo.get(s.abbr)?.modified ?? 0;
-  const rows = catalog
-    .filter((s) => s.name.toLowerCase().includes(q) || s.abbr.toLowerCase().includes(q))
-    .slice()
-    .sort((a, b) => have(a) - have(b) || (have(a) === 0 ? got(b) - got(a) : 0))
+  const near = nearby;
+  const rows = (near
+    ? near.map((a) => catalog.find((s) => s.abbr === a)).filter((s): s is StateEntry => !!s)
+    : catalog
+        .filter((s) => s.name.toLowerCase().includes(q) || s.abbr.toLowerCase().includes(q))
+        .slice()
+        .sort((a, b) => have(a) - have(b) || (have(a) === 0 ? got(b) - got(a) : 0))
+  )
     .map((s) => rowHtml(s))
     .join("");
+  const nearHead = near
+    ? `<div class="states-near">${
+        near.length > 1 ? "You're near the border of these states:" : "Your state:"
+      } <button type="button" class="states-near-all">Show all states</button></div>`
+    : "";
   list.innerHTML =
-    rows ||
-    `<div style="opacity:.6;font-size:12px;padding:10px">No states match.</div>`;
+    nearHead +
+    (rows || `<div style="opacity:.6;font-size:12px;padding:10px">No states match.</div>`);
+  list.querySelector(".states-near-all")?.addEventListener("click", () => {
+    nearby = null;
+    render();
+  });
 
   for (const s of catalog) {
     list

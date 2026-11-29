@@ -48,7 +48,9 @@ const CAUTION =
   "you have not identified with total certainty from a field guide and, ideally, a " +
   "person who knows it. And identification is only half of it: morels, elderberry, " +
   "fiddleheads, acorns and pokeweed are all poisonous raw even when you have named " +
-  "them correctly, so know how a thing is prepared before you eat it.";
+  "them correctly, so know how a thing is prepared before you eat it. Learn from " +
+  "an expert before you forage. Suspected poisoning: Poison Control " +
+  "1-800-222-1222, or 911.";
 
 function imgHtml(p: Plant, max = 1): string {
   if (!p.images.length) return "";

@@ -113,6 +113,46 @@ function textOf(html: string): string {
   return html.replace(/<[^>]*>/g, "");
 }
 
+// British and American spellings of words people actually search a survival
+// handbook for. Both the query and the text are folded the same way, so either
+// spelling finds either: "diarrhoea" finds the manual's "diarrhea".
+const SPELLINGS: [RegExp, string][] = [
+  [/diarrhoea/g, "diarrhea"],
+  [/oedema/g, "edema"],
+  [/haem/g, "hem"],
+  [/anaem/g, "anem"],
+  [/faec/g, "fec"],
+  [/oesoph/g, "esoph"],
+  [/paediatr/g, "pediatr"],
+  [/mould/g, "mold"],
+  [/colour/g, "color"],
+  [/litre/g, "liter"],
+  [/metre/g, "meter"],
+  [/centre/g, "center"],
+  [/fibre/g, "fiber"],
+  [/sulph/g, "sulf"],
+  [/tyre/g, "tire"],
+  [/axe\b/g, "ax"],
+  [/defence/g, "defense"],
+  [/paralys/g, "paralyz"],
+  // Specific -ise words only: a generic "-ise" rule folded a query of "rise"
+  // to "rize", which no longer matched "risen".
+  [/(organ|recogn|steril|sanit|immobil|minim|stabil|real|apolog)is/g, "$1iz"],
+];
+
+const folded = new Map<string, string>();
+/** Lower-case, accents stripped ("piñon" → "pinon"), spellings unified. */
+export function foldForSearch(s: string): string {
+  const hit = folded.get(s);
+  if (hit !== undefined) return hit;
+  let f = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  for (const [re, to] of SPELLINGS) f = f.replace(re, to);
+  // Chapter and guide bodies are fixed; cache them so a keystroke doesn't
+  // re-fold a megabyte. Queries change every keystroke — don't keep those.
+  if (s.length > 200) folded.set(s, f);
+  return f;
+}
+
 /**
  * Render one body of plain text — a manual chapter or a guide.
  *
@@ -152,13 +192,19 @@ export async function initHandbook() {
 
   function render() {
     if (!content) return;
-    const q = (search?.value || "").toLowerCase().trim();
+    const raw = (search?.value || "").trim();
+    const q = foldForSearch(raw);
+    const rawLower = raw.toLowerCase();
+    // Folded OR literal: a half-typed word ("colou", "diarrhoe") doesn't fold
+    // yet, and must still find what it found before folding existed.
+    const has = (text: string) =>
+      foldForSearch(text).includes(q) || text.toLowerCase().includes(rawLower);
 
     // Quick reference cards
     const quick = QUICK.map((sec) => {
-      const matchTitle = sec.title.toLowerCase().includes(q);
+      const matchTitle = has(sec.title);
       const items = q
-        ? sec.items.filter((i) => textOf(i).toLowerCase().includes(q) || matchTitle)
+        ? sec.items.filter((i) => has(textOf(i)) || matchTitle)
         : sec.items;
       if (items.length === 0) return "";
       return `<div class="hb-section ${q ? "" : "collapsed"}">
@@ -176,9 +222,9 @@ export async function initHandbook() {
         .filter(
           (g) =>
             !q ||
-            g.title.toLowerCase().includes(q) ||
-            (g.summary || "").toLowerCase().includes(q) ||
-            g.text.toLowerCase().includes(q)
+            has(g.title) ||
+            has(g.summary || "") ||
+            has(g.text)
         )
         .map((g) => {
           const open = q ? "" : "collapsed";
@@ -197,7 +243,7 @@ export async function initHandbook() {
 
     // Full manual chapters (bodies rendered lazily on expand)
     const chaps = (manual?.chapters || [])
-      .filter((c) => !q || c.title.toLowerCase().includes(q) || c.text.toLowerCase().includes(q))
+      .filter((c) => !q || has(c.title) || has(c.text))
       .map((c) => {
         const open = q ? "" : "collapsed";
         const body = q ? chapterBodyHtml(c.text) : "";
@@ -215,7 +261,7 @@ export async function initHandbook() {
       (playbooks ? `<div class="hb-group">Playbooks — what to do, in order</div>${playbooks}` : "") +
       (domains ? `<div class="hb-group">Guides</div>${domains}` : "") +
       (manual
-        ? `<div class="hb-group">Field manual — FM 3-05.70 <span class="hb-src">public domain</span></div>${chaps || `<div class="hb-empty">No chapters match "${esc(q)}".</div>`}`
+        ? `<div class="hb-group">Field manual — FM 3-05.70 <span class="hb-src">public domain</span></div><div class="hb-manual-note">&#9888;&#65038; A 2002 U.S. Army manual, reproduced as written. Some of its medical and food advice is outdated — warnings mark what we know of. Check with a professional before relying on it.</div>${chaps || `<div class="hb-empty">No chapters match "${esc(raw)}".</div>`}`
         : "");
 
     content.querySelectorAll<HTMLElement>(".hb-title").forEach((t) => {

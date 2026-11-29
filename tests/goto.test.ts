@@ -24,6 +24,15 @@ describe("parseCoord", () => {
     expect(parseCoord("10TDK")!.squareM).toBe(100000);
   });
 
+  it("refuses two digit groups of different lengths", () => {
+    // Same eight digits as "1234 5678", but split unevenly: a digit has moved
+    // between easting and northing, so any reading of it is a guess.
+    expect(parseCoord("18T VK 123 45678")).toBeNull();
+    expect(parseCoord("18T VK 12345 678")).toBeNull();
+    expect(parseCoord("18T VK 1234 5678")).not.toBeNull();
+    expect(parseCoord("18TVK 12345678")).not.toBeNull();
+  });
+
   it("does not care about spacing or case", () => {
     const a = parseCoord("10tdk1234567890");
     const b = parseCoord("10T DK 12345 67890");

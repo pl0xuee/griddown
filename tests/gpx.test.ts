@@ -219,6 +219,12 @@ describe("buildGPX — values it must not trust", () => {
     expect(buildGPX([w], [])).not.toContain("<time>");
   });
 
+  it("drops control characters XML cannot hold, so the file reads back in", () => {
+    const w = { id: "w1", name: "Pin\u0001\u000bA", lat: 45, lng: -120, t: 1, note: "a\u0008b" };
+    const back = parseGPX(buildGPX([w], []));
+    expect(back.waypoints[0].name).toBe("PinA");
+  });
+
   it("writes elevation only when it is a number", () => {
     const tr = {
       id: "t1",

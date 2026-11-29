@@ -1029,11 +1029,15 @@ export function initSearch(deps: {
     // truth is that the pin is the CENTRE of a square you could be anywhere in.
     // The coarser the reference, the further out it stops.
     const zoomFor = (m: number) =>
-      m >= 100000 ? 8 : m >= 10000 ? 10 : m >= 1000 ? 12 : 13;
-    const zoom = Math.min(
-      Math.max(deps.map().getZoom(), 13),
-      c.squareM > 0 ? zoomFor(c.squareM) : 22
-    );
+      m >= 100000 ? 8 : m >= 10000 ? 10 : m >= 1000 ? 12 : m >= 100 ? 14 : 15;
+    const cur = deps.map().getZoom();
+    // Coarse squares cap the zoom (stop further out); fine ones — 100 m and
+    // better — only ever zoom IN. Capping those too flew someone already at
+    // z16 back out to z13 for a 1 m reference.
+    const zoom =
+      c.squareM > 0 && c.squareM < 1000
+        ? Math.max(cur, zoomFor(c.squareM))
+        : Math.min(Math.max(cur, 13), c.squareM > 0 ? zoomFor(c.squareM) : 22);
     deps.map().flyTo({ center: [c.lng, c.lat], zoom });
     deps.dropPin(c.lng, c.lat);
     panel?.classList.add("hidden");

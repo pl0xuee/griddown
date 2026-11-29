@@ -18,7 +18,9 @@ as an off-grid and emergency replacement for online maps.
   labeled (what most maps hide).
 - ⛰️ **Terrain** — hillshade relief and elevation contour lines in feet, generated
   offline from local elevation data.
-- 🌗 **Day / night themes** — a dark "field console" look and a light daytime map.
+- 🌗 **Day / night / auto colours** — a dark "field console" look, a light
+  paper look for daylight, or switch automatically at sunrise and sunset.
+- 🔠 **Adjustable text size** — Standard, Large or Extra large, under More → Display.
 - 📦 **Download by state** — pick states from the in-app **Map library**; each is a
   self-contained offline pack stored on your device.
 - 🔌 **Truly offline** — once downloaded, nothing the map does touches the internet.

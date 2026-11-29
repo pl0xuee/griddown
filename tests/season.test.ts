@@ -30,6 +30,11 @@ describe("seasonReport", () => {
     expect(east.items.find((i) => i.label === "Fishing")?.note).toMatch(/bass|walleye/i);
   });
 
+  it("promises salmon only on the Pacific slope", () => {
+    const denver = seasonReport(9, 39.74, -104.99);
+    expect(denver.items.find((i) => i.label === "Fishing")?.note).not.toMatch(/salmon/i);
+  });
+
   it("warns about cold and ice in winter", () => {
     const r = seasonReport(0, 46, -95); // January, north
     expect(r.items.find((i) => i.label === "Watch")?.note).toMatch(/cold|ice|hypothermia/i);

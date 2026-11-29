@@ -632,7 +632,11 @@ export function initRoute(deps: {
       const set = !!e;
       const title = which === "from" ? "Start" : "Destination";
       const value = e ? escapeHtml(e.label) : `Set ${which === "from" ? "start" : "destination"}`;
-      const coord = e ? `<span class="rt-slot-c">${e.lat.toFixed(4)}, ${e.lng.toFixed(4)}</span>` : "";
+      // An empty slot says what tapping it offers; "Set destination" alone
+      // left new users unsure whether to type, tap the map, or what.
+      const coord = e
+        ? `<span class="rt-slot-c">${e.lat.toFixed(4)}, ${e.lng.toFixed(4)}</span>`
+        : `<span class="rt-slot-c">Tap to choose: your location, a town, a saved pin or the crosshair</span>`;
       return `<button class="rt-slot${set ? " set" : ""}" id="rt-set-${which}" type="button">
           <span class="rt-slot-k">${title}</span>
           <span class="rt-slot-v">${value}</span>${coord}

@@ -11,7 +11,7 @@
 // never over the network, never in a crash log — and it goes on the printed
 // one-pager, which is the copy that survives a dead battery.
 
-import { isId, isNum, isOptStr, isStr } from "./valid";
+import { isId, isTime, isOptStr, isStr } from "./valid";
 import type { Issue } from "./plan";
 
 export interface Person {
@@ -132,7 +132,7 @@ export function isPerson(v: any): v is Person {
     isOptStr(v.meds) &&
     isOptStr(v.conditions) &&
     isOptStr(v.contact) &&
-    isNum(v.t)
+    isTime(v.t)
   );
 }
 

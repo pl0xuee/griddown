@@ -33,6 +33,9 @@ export function seasonReport(month: number, lat: number, lng: number): SeasonRep
   const season = seasonOf(month);
   const west = lng < -100;
   const north = lat >= 42; // later springs, earlier winters up north
+  // Salmon only run on the Pacific slope — the same test fish.ts uses. "West"
+  // alone promised a salmon run in Denver.
+  const pacific = lng < -116.5 && lat > 34 && lat < 62;
   const items: SeasonItem[] = [];
 
   if (season === "spring") {
@@ -59,9 +62,11 @@ export function seasonReport(month: number, lat: number, lng: number): SeasonRep
     );
   } else if (season === "fall") {
     items.push(
-      { icon: "≈", label: "Fishing", note: west
+      { icon: "≈", label: "Fishing", note: pacific
         ? "Salmon and steelhead run the coastal rivers; trout feed hard before winter."
-        : "Cooling water fires up the bass and walleye bite." },
+        : west
+          ? "Trout feed hard before winter; fish the warm afternoons."
+          : "Cooling water fires up the bass and walleye bite." },
       { icon: "✿", label: "Foraging", note: "Nuts and acorns drop; chanterelles and late berries — the fat time of year." },
       { icon: "⌖", label: "Hunting", note: west
         ? "Prime season — deer and elk are in the rut and on the move."

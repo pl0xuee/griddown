@@ -10,7 +10,7 @@
 // with the pack deleted, the app offline and the router never invoked. Recompute
 // is offered; it is never required.
 
-import { isId, isNum, isOptStr, isStr, isLatLng, isLngLat } from "./valid";
+import { isId, isNum, isTime, isOptStr, isStr, isLatLng, isLngLat } from "./valid";
 
 export type LL = [number, number]; // lng, lat
 
@@ -487,7 +487,7 @@ function isFrozenRoute(v: any): v is FrozenRoute {
     isLatLng(v.to.lat, v.to.lng) &&
     isStr(v.to.label) &&
     isStr(v.pack) &&
-    isNum(v.computedAt) &&
+    isTime(v.computedAt) &&
     isStr(v.appVersion)
   );
 }
@@ -519,6 +519,6 @@ export function isPlan(v: any): v is Plan {
     v.triggers.every(isStr) &&
     isOptStr(v.rally) &&
     isOptStr(v.notes) &&
-    isNum(v.t)
+    isTime(v.t)
   );
 }

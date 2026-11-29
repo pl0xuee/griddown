@@ -98,6 +98,20 @@ describe("distanceToGeometryM", () => {
     expect(d).toBeLessThan(1010);
   });
 
+  it("is zero standing inside a lake, not the distance to its shore", () => {
+    const dLat = 2000 / 110574;
+    const ring = [
+      [lng - 2 * dLng, lat - dLat], [lng + 2 * dLng, lat - dLat],
+      [lng + 2 * dLng, lat + dLat], [lng - 2 * dLng, lat + dLat], [lng - 2 * dLng, lat - dLat],
+    ];
+    expect(distanceToGeometryM({ type: "Polygon", coordinates: [ring] }, lng, lat)).toBe(0);
+    expect(distanceToGeometryM({ type: "MultiPolygon", coordinates: [[ring]] }, lng, lat)).toBe(0);
+    // Outside it, still the distance to the shore.
+    const out = distanceToGeometryM({ type: "Polygon", coordinates: [ring] }, lng + 3 * dLng, lat);
+    expect(out).toBeGreaterThan(990);
+    expect(out).toBeLessThan(1010);
+  });
+
   it("is infinite for no geometry", () => {
     expect(distanceToGeometryM(null, lng, lat)).toBe(Infinity);
   });
